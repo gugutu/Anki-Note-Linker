@@ -58,7 +58,7 @@ jobs:
       - run: npm --prefix frontend run typecheck
       - run: npm --prefix frontend run lint
       - run: npm --prefix frontend test
-      - run: npm --prefix frontend exec -- playwright install --with-deps chromium
+      - run: npm --prefix frontend exec -- playwright install --with-deps --only-shell chromium
       - run: npm --prefix frontend run test:browser
       - name: Verify deterministic frontend output
         shell: bash

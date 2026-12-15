@@ -37,7 +37,7 @@ jobs:
       - run: npm --prefix frontend run typecheck
       - run: npm --prefix frontend run lint
       - run: npm --prefix frontend test
-      - run: npm --prefix frontend exec -- playwright install --with-deps chromium
+      - run: npm --prefix frontend exec -- playwright install --with-deps --only-shell chromium
       - run: npm --prefix frontend run test:browser
       - run: uv sync --frozen --group dev
       - run: uv run --frozen --group dev ruff check .

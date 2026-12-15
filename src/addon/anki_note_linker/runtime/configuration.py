@@ -13,14 +13,14 @@ try:
     from anki.utils import is_mac
 except ImportError:
     from anki.utils import isMac as is_mac
-from aqt import Qt, QVBoxLayout, QWidget, gui_hooks, mw
+from aqt import Qt, QVBoxLayout, QWidget, mw
 from aqt.utils import restoreGeom, saveGeom
 from aqt.webview import AnkiWebView
 
 from ..config.migration import migrate_config
 from ..config.schema import GRAPH_ZOOM_SETTINGS, default_config, graph_zoom_config
 from .i18n import getTr
-from .lifecycle import cleanup_webview, enable_immediate_profile_close, remove_hook_safely
+from .lifecycle import cleanup_webview, enable_immediate_profile_close
 from .state import config_html, getWebFileLink
 
 defaultConfig = default_config(is_mac)
@@ -58,7 +58,6 @@ class ConfigView(QWidget):
         outerLayout = QVBoxLayout()
         self.setLayout(outerLayout)
         self.web = AnkiWebView(self, title="AnkiNoteLinkerConfig")
-        gui_hooks.webview_did_receive_js_message.append(self.handlePycmd)
         self.web.stdHtml(
             f'<script>const ankiLanguage = "{anki.lang.current_lang}"</script>'
             f"<script>const isMac = {json.dumps(is_mac)}</script>"
@@ -88,23 +87,24 @@ class ConfigView(QWidget):
             event.accept()
             return
         self._closed = True
-        remove_hook_safely(gui_hooks.webview_did_receive_js_message, self.handlePycmd)
         saveGeom(self, "AnkiNoteLinkerConfig")
         cleanup_webview(self, "web")
         ConfigView.configView = None
         event.accept()
 
-    def handlePycmd(self, handled: tuple[bool, Any], message, context: Any):
-        if self._closed or context != self:
+    @staticmethod
+    def handlePycmd(handled: tuple[bool, Any], message, context: Any):
+        view = ConfigView.configView
+        if view is None or context is not view or view._closed:
             return handled
         elif message == "AnkiNoteLinker-config-cancel":
-            self.close()
+            view.close()
             return True, None
         elif re.match(r"AnkiNoteLinker-config-ok.*}", message):
             global config
             config.update(json.loads(message[24:]))
             mw.addonManager.writeConfig(__name__, config)
-            self.close()
+            view.close()
             return True, None
         else:
             return handled

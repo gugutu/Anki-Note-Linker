@@ -172,3 +172,33 @@ def test_unchanged_editor_does_not_skip_other_editors_or_global_graph(runtime):
         changed, adaptScale=False, reason="mainField or links of note changed"
     )
     graph.refreshGlobalGraph.assert_called_once_with(note, "mainField or links of note changed")
+
+
+@pytest.mark.parametrize("callback", ["typing", "operation"])
+def test_editor_refresh_survives_windows_closing_during_iteration(runtime, callback):
+    note = SimpleNamespace(id=1234567890123, fields=["Summary"])
+    runtime.mw.col.get_note.return_value = note
+    editors = [runtime.Editor() for _ in range(3)]
+    for editor in editors:
+        if callback == "typing":
+            editor.note = note
+        else:
+            editor.nid = note.id
+            editor.widget = Mock()
+            editor.widget.isHidden.return_value = False
+    runtime.controller.editors = set(editors)
+    first, closing, remaining = list(runtime.controller.editors)
+
+    def refresh(editor, **_kwargs):
+        if editor is first:
+            runtime.controller.editors.discard(first)
+            runtime.controller.editors.discard(closing)
+
+    runtime.controller.refreshPage.side_effect = refresh
+    if callback == "typing":
+        runtime.controller.onEditNote(note)
+    else:
+        changes = SimpleNamespace(note_text=True, study_queues=False, notetype=False)
+        runtime.controller.onOperationDidExecute(changes, object())
+
+    assert [call.args[0] for call in runtime.controller.refreshPage.call_args_list] == [first, remaining]

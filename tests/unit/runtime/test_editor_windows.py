@@ -58,6 +58,7 @@ def linked_note_window(monkeypatch):
     monkeypatch.setitem(sys.modules, module_name, module)
     spec.loader.exec_module(module)
     window = module.MyAddCards.__new__(module.MyAddCards)
+    window._anki_note_linker_closed = False
     window.backLinkNote = SimpleNamespace(id=1234567890123, fields=["[Child|new12345678] original"])
     window.placeholder = "12345678"
     window.editor = SimpleNamespace(note=SimpleNamespace(id=2345678901234))
@@ -133,3 +134,32 @@ def test_invalid_child_is_not_added_or_linked(linked_note_window):
     context.add_note.assert_not_called()
     context.collection.get_note.assert_not_called()
     context.collection.update_note.assert_not_called()
+
+
+def test_pending_addition_preserves_backlink_when_window_has_closed(linked_note_window):
+    context = linked_note_window
+    context.window._add_current_note()
+    context.window._anki_note_linker_closed = True
+    parent = SimpleNamespace(id=context.window.backLinkNote.id, fields=list(context.window.backLinkNote.fields))
+    context.collection.get_note.return_value = parent
+
+    finish_addition(context)
+
+    assert parent.fields == ["[Child|nid2345678901234] original"]
+    context.collection.update_note.assert_called_once_with(parent)
+    context.hooks.add_cards_did_add_note.assert_called_once_with(context.window.editor.note)
+    context.window._load_new_note.assert_not_called()
+    context.window.close.assert_not_called()
+
+
+def test_late_addition_callback_does_not_write_to_another_collection(linked_note_window, monkeypatch):
+    context = linked_note_window
+    context.window._add_current_note()
+    new_collection = Mock()
+    monkeypatch.setattr(sys.modules["aqt"].mw, "col", new_collection)
+
+    finish_addition(context)
+
+    new_collection.get_note.assert_not_called()
+    context.hooks.add_cards_did_add_note.assert_not_called()
+    context.window._load_new_note.assert_not_called()

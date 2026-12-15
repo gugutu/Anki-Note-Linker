@@ -82,14 +82,24 @@ class PreviewState:
         self.index = 0
         self.card = cards[self.index]
         self.singleCard = True
+        self._close_pending = False
         gui_hooks.operation_did_execute.append(self.onOp)
 
     def onOp(self, changes: anki.collection.OpChanges, handler):
-        if (changes.note_text or changes.card) and self.previewer:
+        previewer = self.previewer
+        if (changes.note_text or changes.card) and previewer is not None and not self._close_pending:
             try:
-                self.previewer.render_card()
+                previewer.render_card()
             except anki.errors.NotFoundError:
-                self.previewer.close()
+                # Closing removes this callback from Anki's live hook list.
+                self._close_pending = True
+
+                def close_missing_preview():
+                    self._close_pending = False
+                    if self.previewer is previewer:
+                        previewer.close()
+
+                mw.progress.single_shot(0, close_missing_preview, False)
 
     def onNextCard(self):
         if self.has_next_card() and self.previewer is not None:

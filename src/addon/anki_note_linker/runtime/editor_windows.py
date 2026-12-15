@@ -99,21 +99,27 @@ class MyAddCards(AddCards):
         qconnect(self.closeButton.clicked, self.close)
 
     def _add_current_note(self) -> None:
+        if self._anki_note_linker_closed:
+            return
         note = self.editor.note
 
         if not self._note_can_be_added(note):
             return
 
         target_deck_id = self.deck_chooser.selected_deck_id
+        collection = aqt.mw.col
 
         def on_success(changes: OpChanges) -> None:
-            tooltip(tr.adding_added(), period=500)
-            av_player.stop_and_clear_queue()
-
+            if aqt.mw.col is not collection:
+                return
             self._update_back_link(note.id)
-            self._load_new_note(sticky_fields_from=note)
+            if not self._anki_note_linker_closed:
+                tooltip(tr.adding_added(), period=500)
+                av_player.stop_and_clear_queue()
+                self._load_new_note(sticky_fields_from=note)
             gui_hooks.add_cards_did_add_note(note)
-            self.close()
+            if not self._anki_note_linker_closed:
+                self.close()
 
         add_note(parent=self, note=note, target_deck_id=target_deck_id).success(on_success).run_in_background()
 

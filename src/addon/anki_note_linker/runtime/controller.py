@@ -32,6 +32,7 @@ class AnkiNoteLinker(
 
     def _register_hooks(self) -> None:
         gui_hooks.webview_did_receive_js_message.append(self.handlePycmd)
+        gui_hooks.webview_did_receive_js_message.append(ConfigView.handlePycmd)
         gui_hooks.card_will_show.append(self.convertLink)
         gui_hooks.editor_did_init.append(self.injectPage)
         gui_hooks.editor_did_init_buttons.append(self.injectButton)

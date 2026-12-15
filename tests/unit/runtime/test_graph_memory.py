@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
@@ -17,9 +18,12 @@ def graph_runtime(monkeypatch):
     mw = SimpleNamespace(
         reviewer=SimpleNamespace(card=object(), state="answer"),
         state="review",
-        addonManager=SimpleNamespace(setWebExports=Mock()),
+        addonManager=SimpleNamespace(
+            setWebExports=Mock(), getConfig=Mock(return_value={}), writeConfig=Mock(), setConfigAction=Mock()
+        ),
         mwWidget=SimpleNamespace(setParent=Mock()),
         setCentralWidget=Mock(),
+        progress=SimpleNamespace(single_shot=Mock()),
     )
     state = SimpleNamespace(
         addon=SimpleNamespace(
@@ -31,10 +35,12 @@ def graph_runtime(monkeypatch):
     dependencies: dict[str, dict[str, object]] = {
         "anki": {"collection": SimpleNamespace(OpChanges=object)},
         "anki.cards": {"Card": object},
-        "anki.collection": {"Collection": object, "OpChanges": object},
+        "anki.collection": {"Collection": type("Collection", (), {}), "OpChanges": object},
         "anki.errors": {"SearchError": Exception},
         "anki.notes": {"Note": object, "NoteId": int},
+        "anki.utils": {"is_mac": False},
         "aqt": {"mw": mw, "gui_hooks": object},
+        "aqt.editor": {"Editor": object, "EditorMode": object},
         "aqt.main": {"MainWindowState": str},
         "aqt.reviewer": {"Reviewer": object},
         "aqt.errors": {"show_exception": Mock()},
@@ -55,6 +61,7 @@ def graph_runtime(monkeypatch):
         "QCheckBox",
         "QColor",
         "QHBoxLayout",
+        "QKeySequence",
         "QLabel",
         "QLineEdit",
         "QMenu",
@@ -74,7 +81,7 @@ def graph_runtime(monkeypatch):
     monkeypatch.setattr(package, "state", state, raising=False)
     runtime_root = Path(__file__).resolve().parents[3] / "src/addon/anki_note_linker/runtime"
     modules = []
-    for name in ("state", "lifecycle", "global_graph", "reviewer"):
+    for name in ("state", "lifecycle", "global_graph", "reviewer", "editor_panels", "configuration"):
         module_name = f"anki_note_linker.runtime.{name}"
         spec = importlib.util.spec_from_file_location(module_name, runtime_root / f"{name}.py")
         assert spec is not None and spec.loader is not None
@@ -99,6 +106,8 @@ def graph_runtime(monkeypatch):
         "refreshReviewerPanel",
     ):
         setattr(controller, name, Mock())
+    controller.ensureReviewerLinksPage.side_effect = lambda: setattr(mw.reviewer, "linksPage", Mock())
+    controller.ensureReviewerGraphPage.side_effect = lambda: setattr(mw.reviewer, "graphPage", Mock())
     return SimpleNamespace(
         graph=graph,
         controller=controller,
@@ -106,6 +115,9 @@ def graph_runtime(monkeypatch):
         reviewer=mw.reviewer,
         values=modules[0],
         module=modules[2],
+        reviewer_module=modules[3],
+        editor_panels=modules[4].EditorPanelsMixin(),
+        config_view=modules[5].ConfigView,
         mw=mw,
     )
 
@@ -189,6 +201,127 @@ def test_stale_or_empty_review_does_not_create_panels(graph_runtime, actual_stat
     context.controller.injectReviewerPanelsToMainWindow.assert_not_called()
 
 
+@pytest.mark.parametrize("interrupt_at", ["reparent", "install", "create_page"])
+def test_review_exit_during_panel_creation_restores_main_window(graph_runtime, monkeypatch, interrupt_at):
+    context = graph_runtime
+    controller = context.controller
+    controller.injectReviewerPanelsToMainWindow = type(controller).injectReviewerPanelsToMainWindow.__get__(controller)
+    original_widget = Mock()
+    outer_splitter, inner_splitter = Mock(), Mock()
+    context.mw.centralWidget = Mock(return_value=original_widget)
+    monkeypatch.setattr(context.reviewer_module, "QSplitter", Mock(side_effect=[outer_splitter, inner_splitter]))
+    monkeypatch.setattr(context.reviewer_module, "Qt", SimpleNamespace(Orientation=Mock()))
+    monkeypatch.setattr(context.reviewer_module, "QWidget", Mock())
+    monkeypatch.setattr(context.reviewer_module, "QVBoxLayout", Mock())
+    context.config["showLinksPageInReviewerAutomatically"] = True
+    context.config["showGraphPageInReviewerAutomatically"] = True
+    page = Mock()
+
+    def leave_review():
+        context.mw.state = "overview"
+        context.reviewer.card = None
+        controller.onReviewerStateWillChange("overview", "review")
+
+    def set_parent(parent):
+        if interrupt_at == "reparent" and parent is not context.mw:
+            leave_review()
+
+    def set_central_widget(widget):
+        if interrupt_at == "install" and widget is outer_splitter:
+            leave_review()
+
+    def create_links_page():
+        context.reviewer.linksPage = page
+        leave_review()
+
+    original_widget.setParent.side_effect = set_parent
+    context.mw.setCentralWidget.side_effect = set_central_widget
+    if interrupt_at == "create_page":
+        controller.ensureReviewerLinksPage.side_effect = create_links_page
+
+    controller.onStateChange("review", "overview")
+
+    assert [call.args[0] for call in context.mw.setCentralWidget.call_args_list] == [outer_splitter, original_widget]
+    outer_splitter.deleteLater.assert_called_once_with()
+    assert not context.reviewer.showLinksPage
+    assert not context.reviewer.showGraphPage
+    for attribute in ("linksPageSplitter", "panelSplitter", "linksPage", "graphPage"):
+        assert not hasattr(context.reviewer, attribute)
+    controller.ensureReviewerGraphPage.assert_not_called()
+    controller.refreshReviewerPanel.assert_not_called()
+    if interrupt_at == "create_page":
+        page.cleanup.assert_called_once_with()
+        page.deleteLater.assert_called_once_with()
+    else:
+        controller.ensureReviewerLinksPage.assert_not_called()
+
+
+@pytest.mark.parametrize("closed_before_callback", [False, True])
+def test_preview_close_does_not_skip_later_operation_hooks(graph_runtime, monkeypatch, closed_before_callback):
+    context = graph_runtime
+    callbacks: list[Callable[[SimpleNamespace, None], None]] = []
+    monkeypatch.setattr(context.values, "gui_hooks", SimpleNamespace(operation_did_execute=callbacks))
+    monkeypatch.setattr(context.values.anki, "errors", SimpleNamespace(NotFoundError=LookupError), raising=False)
+    preview = context.values.PreviewState([object()])
+    previewer = Mock()
+    previewer.render_card.side_effect = LookupError()
+    previewer.close.side_effect = preview.cleanUpState
+    preview.setPreviewer(previewer)
+    next_hook = Mock()
+    callbacks.append(next_hook)
+    changes = SimpleNamespace(note_text=True, card=False)
+
+    for callback in callbacks:
+        callback(changes, None)
+
+    next_hook.assert_called_once_with(changes, None)
+    previewer.close.assert_not_called()
+    preview.onOp(changes, None)
+    context.mw.progress.single_shot.assert_called_once()
+    if closed_before_callback:
+        preview.cleanUpState()
+    context.mw.progress.single_shot.call_args.args[1]()
+    assert previewer.close.call_count == int(not closed_before_callback)
+    assert callbacks == [next_hook]
+
+
+def test_config_message_handler_survives_closing_and_reopening_window(graph_runtime):
+    config_view = graph_runtime.config_view
+    old_view = SimpleNamespace(_closed=False, web=Mock())
+    old_view.close = lambda: config_view.closeEvent(old_view, Mock())
+    config_view.configView = old_view
+    handled = (False, None)
+
+    assert config_view.handlePycmd(handled, "AnkiNoteLinker-config-cancel", old_view) == (True, None)
+    assert old_view._closed
+    assert config_view.configView is None
+    new_view = SimpleNamespace(_closed=False, close=Mock())
+    config_view.configView = new_view
+    assert config_view.handlePycmd(handled, "AnkiNoteLinker-config-cancel", old_view) == handled
+    new_view.close.assert_not_called()
+    assert config_view.handlePycmd(handled, "AnkiNoteLinker-config-cancel", new_view) == (True, None)
+    new_view.close.assert_called_once_with()
+
+
+def test_editor_refresh_skips_graph_if_links_page_callback_closes_editor(graph_runtime):
+    panels = graph_runtime.editor_panels
+    editor = Mock(addMode=False, linksPage=Mock(), graphPage=Mock())
+    graph_page = editor.graphPage
+    editor.linksPage.isHidden.return_value = False
+    graph_page.isHidden.return_value = False
+    note = SimpleNamespace(id=1)
+    panels.getEditorNote = Mock(return_value=note)
+    panels.noteToNoteNode = Mock(return_value=graph_runtime.values.NoteNode(1, [], set(), "Summary"))
+    panels.editors = set()
+    editor.linksPage.eval.side_effect = lambda _script: panels._cleanupEditor(lambda: editor)
+
+    panels.refreshPage(editor)
+
+    graph_page.cleanup.assert_called_once_with()
+    graph_page.eval.assert_not_called()
+    assert panels._isPanelsShow(editor) == (False, False)
+
+
 def test_repeated_tagged_note_updates_do_not_accumulate_edges(graph_runtime):
     graph = graph_runtime.graph
     note = SimpleNamespace(id=1, fields=["Summary"], tags=["same-tag", "same-tag"])
@@ -249,6 +382,47 @@ def test_compact_graph_objects_preserve_serialized_fields(graph_runtime):
         "type": "tag",
         "linkTitle": None,
     }
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_pending_graph_refresh_rebuilds_all_notes(graph_runtime, monkeypatch, interrupted):
+    context = graph_runtime
+    graph = context.graph
+    graph.inRefreshProcess = False
+    graph.lastSearchState = ("", "", False, True)
+    graph.lineEdit = SimpleNamespace(text=lambda: "")
+    graph.lineEdit2 = SimpleNamespace(text=lambda: "")
+    graph.showSingleNodesCheckBox = SimpleNamespace(isChecked=lambda: True)
+    graph.showTagNodesCheckBox = SimpleNamespace(isChecked=lambda: False)
+    graph.showSuspendedNotesCheckBox = SimpleNamespace(isChecked=lambda: True)
+    graph.web = Mock()
+    queued: list[dict[str, Callable[..., object]]] = []
+    mock_query = Mock()
+    mock_query.failure.return_value = mock_query
+
+    def queue_query(**callbacks):
+        queued.append(callbacks)
+        return mock_query
+
+    monkeypatch.setattr(context.module, "QueryOp", queue_query)
+    first, second = SimpleNamespace(id=1), SimpleNamespace(id=2)
+    graph.refreshGlobalGraph(first)
+    graph.refreshGlobalGraph(second)
+    if interrupted:
+        mock_query.failure.call_args.args[0](RuntimeError("interrupted rebuild"))
+    else:
+        queued[0]["success"](([], []))
+
+    graph.rebuildCache = Mock()
+    graph.updateNodeCache = Mock()
+    graph.searchedIds = {first.id, second.id}
+    collection = Mock()
+    collection.find_notes.return_value = [first.id]
+    queued[1]["op"](collection)
+    graph.rebuildCache.assert_called_once()
+    graph.updateNodeCache.assert_not_called()
+    mock_query.failure.call_args.args[0](RuntimeError("failed rebuild"))
+    assert graph.lastSearchState is None
 
 
 @pytest.mark.parametrize("show_single", [False, True])

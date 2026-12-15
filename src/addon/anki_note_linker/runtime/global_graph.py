@@ -250,7 +250,8 @@ class GlobalGraph(QWidget):
                 return
             if self.needRefreshAgain:
                 self.needRefreshAgain = False
-                self.refreshGlobalGraph(onlyChangedNote, "backlog")
+                # The backlog may include changes to other notes or a partial cache rebuild.
+                self.refreshGlobalGraph(reason="backlog")
                 return
 
             self.lastSearchState = searchState
@@ -273,6 +274,7 @@ class GlobalGraph(QWidget):
             self.inRefreshProcess = False
             if self._closed:
                 return
+            self.lastSearchState = None
             if isinstance(e, SearchError):
                 show_exception(parent=self, exception=e)
             else:
@@ -280,7 +282,7 @@ class GlobalGraph(QWidget):
 
             if self.needRefreshAgain:
                 self.needRefreshAgain = False
-                self.refreshGlobalGraph(onlyChangedNote, "backlog")
+                self.refreshGlobalGraph(reason="backlog")
 
         QueryOp(parent=self, op=op, success=onSuccess).failure(onFailure).run_in_background()
 

@@ -149,6 +149,8 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
       await new Promise<void>((resolve) => window.setTimeout(resolve, 20));
     }
 
+    // The replacement scene must not inherit a temporary drag pin.
+    this.releaseNodeGesture();
     applyGraphBackground(this.app, normalizeRgbColor(backgroundColor));
     this.nodeColors = {
       highlight: highlightColor ?? DEFAULT_NODE_COLORS.highlight,
@@ -362,11 +364,7 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
     this.app.stage.interactiveChildren = true;
     const gesture = this.nodeGesture;
     if (gesture !== null && gesture.pointerId === event.pointerId) {
-      this.nodeGesture = null;
-      gesture.node.fx = null;
-      gesture.node.fy = null;
-      document.body.style.cursor = "default";
-      this.simulation.alphaTarget(0).restart();
+      this.releaseNodeGesture();
       if (activateNode && !gesture.dragging) {
         if (gesture.button === 2) {
           this.openNodeContextAction(gesture.node);
@@ -375,6 +373,16 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
         }
       }
     }
+  }
+
+  private releaseNodeGesture(): void {
+    const gesture = this.nodeGesture;
+    if (gesture === null) return;
+    this.nodeGesture = null;
+    gesture.node.fx = null;
+    gesture.node.fy = null;
+    document.body.style.cursor = "default";
+    this.simulation.alphaTarget(0).restart();
   }
 
   private movePointer(event: FederatedPointerEvent): void {

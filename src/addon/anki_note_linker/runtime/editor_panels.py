@@ -51,6 +51,9 @@ class EditorPanelsMixin:
         editor.graphPage.stdHtml(new_graph_page(context))
 
     def switchToOldRenderer(self, e):
+        graph_page = getattr(e, "graphPage", None)
+        if graph_page is None:
+            return
         context = (
             "BROWSER"
             if e.editorMode == EditorMode.BROWSER
@@ -58,13 +61,14 @@ class EditorPanelsMixin:
             if e.editorMode == EditorMode.EDIT_CURRENT
             else "ADD_CARDS"
         )
-        e.graphPage.stdHtml(legacy_graph_page(context))
+        graph_page.stdHtml(legacy_graph_page(context))
         self.refreshPage(e, resetCenter=True, reason="Switch To Old Renderer")
 
     def switchReviewerGraphToOldRenderer(self):
-        if not hasattr(mw.reviewer, "graphPage"):
+        graph_page = getattr(mw.reviewer, "graphPage", None)
+        if graph_page is None:
             return
-        mw.reviewer.graphPage.stdHtml(legacy_graph_page("REVIEWER"))
+        graph_page.stdHtml(legacy_graph_page("REVIEWER"))
         self.refreshReviewerPanel(mw.reviewer.card, waitingForShowAnswer=mw.reviewer.state != "answer")
         tooltip(
             getTr(
@@ -202,9 +206,12 @@ class EditorPanelsMixin:
         buttons.append(toggleGraphPageButton)
 
     def _isPanelsShow(self, e: Editor):
-        linksPageShow = bool(hasattr(e, "linksPage") and not e.linksPage.isHidden())
-        graphPageShow = bool(hasattr(e, "graphPage") and not e.graphPage.isHidden())
-        return linksPageShow, graphPageShow
+        links_page = getattr(e, "linksPage", None)
+        graph_page = getattr(e, "graphPage", None)
+        return (
+            links_page is not None and not links_page.isHidden(),
+            graph_page is not None and not graph_page.isHidden(),
+        )
 
     def refreshPage(
         self, editor: Editor, resetCenter: bool = False, adaptScale: bool = True, target="all", reason: str = ""
@@ -263,8 +270,9 @@ class EditorPanelsMixin:
             for childId in parentNode.childIds:
                 if childId in allIds:
                     allConnections.append(Connection(parentNode.id, childId))
-        if target != "graphPage" and panelShows[0]:
-            editor.linksPage.eval(
+        links_page = getattr(editor, "linksPage", None)
+        if target != "graphPage" and panelShows[0] and links_page is not None:
+            links_page.eval(
                 f"""reloadPage(
                     {json.dumps(parentJsNodes, default=lambda o: o.to_dict())},
                     {json.dumps(childJsNodes, default=lambda o: o.to_dict())},
@@ -272,8 +280,9 @@ class EditorPanelsMixin:
                     {json.dumps(config["showForwardLinkTitleInLinksPage"])}
                 )"""
             )
-        if target != "linksPage" and panelShows[1]:
-            editor.graphPage.eval(
+        graph_page = getattr(editor, "graphPage", None)
+        if target != "linksPage" and panelShows[1] and graph_page is not None:
+            graph_page.eval(
                 f"""reloadPage(
                 {json.dumps(allJsNodes, default=lambda o: o.to_dict())},
                 {json.dumps(allConnections, default=lambda o: o.to_dict())},

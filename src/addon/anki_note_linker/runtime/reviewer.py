@@ -1,6 +1,7 @@
 """Reviewer panel lifecycle, layout, and data refresh behavior."""
 
 import json
+from typing import Optional
 
 from anki.cards import Card
 from anki.notes import NoteId
@@ -19,11 +20,15 @@ from .web_pages import links_page, new_graph_page
 
 class ReviewerMixin:
     _reviewer_cleanup_in_progress = False
+    _reviewer_panel_update_in_progress = False
+    _reviewer_cleanup_pending = False
 
     def onStateChange(self, newState: MainWindowState, oldState: MainWindowState):
-        if newState == mw.state == "review" and mw.reviewer.card is not None and not self._reviewer_cleanup_in_progress:
-            self.onToggleReviewerLinksPanel(config["showLinksPageInReviewerAutomatically"])
-            self.onToggleReviewerGraphPanel(config["showGraphPageInReviewerAutomatically"])
+        if newState == "review":
+            self._updateReviewerPanels(
+                config["showLinksPageInReviewerAutomatically"],
+                config["showGraphPageInReviewerAutomatically"],
+            )
 
     def onReviewerStateWillChange(self, newState: MainWindowState, oldState: MainWindowState):
         # Anki sets mw.state before this hook, so restoring focus won't refresh the review queue.
@@ -39,6 +44,10 @@ class ReviewerMixin:
 
     def onReviewerEnd(self):
         if self._reviewer_cleanup_in_progress:
+            return
+        if self._reviewer_panel_update_in_progress:
+            # Qt can deliver a focus change while the central widget is being reparented.
+            self._reviewer_cleanup_pending = True
             return
         self._reviewer_cleanup_in_progress = True
         try:
@@ -61,24 +70,42 @@ class ReviewerMixin:
             self._reviewer_cleanup_in_progress = False
 
     def onToggleReviewerLinksPanel(self, checked: bool):
-        mw.reviewer.showLinksPage = checked
-        if checked or (hasattr(mw.reviewer, "showGraphPage") and mw.reviewer.showGraphPage):
-            self.injectReviewerPanelsToMainWindow()
-        if checked:
-            self.ensureReviewerLinksPage()
-        self.updateReviewerPanelVisibility()
-        if checked:
-            self.refreshReviewerPanel(mw.reviewer.card, waitingForShowAnswer=mw.reviewer.state != "answer")
+        self._updateReviewerPanels(checked, getattr(mw.reviewer, "showGraphPage", False))
 
     def onToggleReviewerGraphPanel(self, checked: bool):
-        mw.reviewer.showGraphPage = checked
-        if checked or (hasattr(mw.reviewer, "showLinksPage") and mw.reviewer.showLinksPage):
-            self.injectReviewerPanelsToMainWindow()
-        if checked:
-            self.ensureReviewerGraphPage()
-        self.updateReviewerPanelVisibility()
-        if checked:
-            self.refreshReviewerPanel(mw.reviewer.card, waitingForShowAnswer=mw.reviewer.state != "answer")
+        self._updateReviewerPanels(getattr(mw.reviewer, "showLinksPage", False), checked)
+
+    def _updateReviewerPanels(self, show_links: bool, show_graph: bool):
+        if self._reviewer_cleanup_in_progress or self._reviewer_panel_update_in_progress:
+            return
+        reviewer = mw.reviewer
+        if mw.state != "review" or reviewer.card is None:
+            return
+
+        self._reviewer_panel_update_in_progress = True
+        try:
+            reviewer.showLinksPage = show_links
+            reviewer.showGraphPage = show_graph
+            if show_links or show_graph:
+                self.injectReviewerPanelsToMainWindow()
+            if self._reviewer_cleanup_pending:
+                return
+            if show_links and not hasattr(reviewer, "linksPage"):
+                self.ensureReviewerLinksPage()
+            if self._reviewer_cleanup_pending:
+                return
+            if show_graph and not hasattr(reviewer, "graphPage"):
+                self.ensureReviewerGraphPage()
+            if self._reviewer_cleanup_pending:
+                return
+            self.updateReviewerPanelVisibility()
+            if (show_links or show_graph) and not self._reviewer_cleanup_pending:
+                self.refreshReviewerPanel(reviewer.card, waitingForShowAnswer=reviewer.state != "answer")
+        finally:
+            self._reviewer_panel_update_in_progress = False
+            if self._reviewer_cleanup_pending:
+                self._reviewer_cleanup_pending = False
+                self.onReviewerEnd()
 
     def injectContextMenuToReviewer(self, reviewer: Reviewer, menu: QMenu):
         toggleLinksAction = QAction(menu)
@@ -98,7 +125,9 @@ class ReviewerMixin:
         menu.addAction(toggleGraphAction)
         menu.addSeparator()
 
-    def refreshReviewerPanel(self, card: Card, waitingForShowAnswer=False):
+    def refreshReviewerPanel(self, card: Optional[Card], waitingForShowAnswer=False):
+        if card is None or self._reviewer_cleanup_pending:
+            return
         if not hasattr(mw.reviewer, "linksPage") and not hasattr(mw.reviewer, "graphPage"):
             return
         links_show = getattr(mw.reviewer, "showLinksPage", False)

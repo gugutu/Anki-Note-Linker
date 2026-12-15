@@ -44,7 +44,7 @@ class NoteServiceMixin:
             return
         hasNewEditor = False
         for editor in tuple(self.editors):
-            if hasattr(editor, "note") or self.getEditorNote(editor) is None:
+            if editor not in self.editors or hasattr(editor, "note") or self.getEditorNote(editor) is None:
                 continue
             hasNewEditor = True
             self.refreshPage(editor, adaptScale=False, reason="note text changed")
@@ -56,7 +56,9 @@ class NoteServiceMixin:
             return
         showForwardLinkTitle = config["showForwardLinkTitleInLinksPage"]
         childLinkTitles = self.findChildLinkTitles(note.id, " ".join(note.fields)) if showForwardLinkTitle else None
-        for editor in self.editors:
+        for editor in tuple(self.editors):
+            if editor not in self.editors:
+                continue
             editorNote = self.getEditorNote(editor)
             if editorNote is not None and editorNote.id == note.id:
                 if (

@@ -378,6 +378,21 @@ for (const interaction of [
   });
 }
 
+test("reloading the graph releases a node held by an active drag", async ({ page }) => {
+  await initializeNewGraph(page, true);
+  const point = await loadSingleNode(page);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 120, point.y);
+  await expect.poll(() => page.evaluate(() => window.graphTestApp?.stage.children[0]?.x ?? 0)).toBeGreaterThan(80);
+
+  await loadSingleNode(page);
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.graphTestApp?.stage.children[0]?.x ?? Infinity))
+    .toBeLessThan(70);
+  expect(await page.evaluate(() => window.commands)).toEqual([]);
+});
+
 for (const smooth of [false, true]) {
   for (const button of ["left", "right"] as const) {
     test(`${button} node drag stays anchored through ${smooth ? "smooth" : "normal"} zoom`, async ({ page }) => {

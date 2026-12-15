@@ -18,10 +18,17 @@ from .web_pages import links_page, new_graph_page
 
 
 class ReviewerMixin:
+    _reviewer_cleanup_in_progress = False
+
     def onStateChange(self, newState: MainWindowState, oldState: MainWindowState):
-        if newState == "review":
+        if newState == mw.state == "review" and mw.reviewer.card is not None and not self._reviewer_cleanup_in_progress:
             self.onToggleReviewerLinksPanel(config["showLinksPageInReviewerAutomatically"])
             self.onToggleReviewerGraphPanel(config["showGraphPageInReviewerAutomatically"])
+
+    def onReviewerStateWillChange(self, newState: MainWindowState, oldState: MainWindowState):
+        # Anki sets mw.state before this hook, so restoring focus won't refresh the review queue.
+        if oldState in ("review", "resetRequired") and newState not in ("review", "resetRequired"):
+            self.onReviewerEnd()
 
     def onProfileWillClose(self):
         if state.globalGraph is not None:
@@ -31,22 +38,27 @@ class ReviewerMixin:
         self.onReviewerEnd()
 
     def onReviewerEnd(self):
-        mw.reviewer.showLinksPage = False
-        mw.reviewer.showGraphPage = False
-        if hasattr(mw.reviewer, "linksPageSplitter"):
-            linksPageSplitter = mw.reviewer.linksPageSplitter
-            mw.setCentralWidget(mw.mwWidget)
-            mw.mwWidget.setParent(mw)
-            linksPageSplitter.deleteLater()
-            del mw.reviewer.linksPageSplitter
-        cleanup_webview(mw.reviewer, "linksPage")
-        if hasattr(mw.reviewer, "linksPage"):
-            del mw.reviewer.linksPage
-        cleanup_webview(mw.reviewer, "graphPage")
-        if hasattr(mw.reviewer, "graphPage"):
-            del mw.reviewer.graphPage
-        if hasattr(mw.reviewer, "panelSplitter"):
-            del mw.reviewer.panelSplitter
+        if self._reviewer_cleanup_in_progress:
+            return
+        self._reviewer_cleanup_in_progress = True
+        try:
+            reviewer = mw.reviewer
+            reviewer.showLinksPage = False
+            reviewer.showGraphPage = False
+            if hasattr(reviewer, "linksPageSplitter"):
+                linksPageSplitter = reviewer.linksPageSplitter
+                mw.setCentralWidget(mw.mwWidget)
+                mw.mwWidget.setParent(mw)
+                linksPageSplitter.deleteLater()
+                del reviewer.linksPageSplitter
+            for attribute in ("linksPage", "graphPage"):
+                cleanup_webview(reviewer, attribute)
+                if hasattr(reviewer, attribute):
+                    delattr(reviewer, attribute)
+            if hasattr(reviewer, "panelSplitter"):
+                del reviewer.panelSplitter
+        finally:
+            self._reviewer_cleanup_in_progress = False
 
     def onToggleReviewerLinksPanel(self, checked: bool):
         mw.reviewer.showLinksPage = checked

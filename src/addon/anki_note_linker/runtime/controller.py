@@ -45,7 +45,7 @@ class AnkiNoteLinker(
         gui_hooks.editor_will_show_context_menu.append(self.injectRightClickMenu)
         gui_hooks.reviewer_will_show_context_menu.append(self.injectContextMenuToReviewer)
         gui_hooks.state_did_change.append(self.onStateChange)
-        gui_hooks.reviewer_will_end.append(self.onReviewerEnd)
+        gui_hooks.state_will_change.append(self.onReviewerStateWillChange)
         gui_hooks.reviewer_did_show_answer.append(self.refreshReviewerPanel)
         gui_hooks.reviewer_did_show_question.append(lambda card: self.refreshReviewerPanel(card, True))
         profile_will_close = getattr(gui_hooks, "profile_will_close", None)

@@ -15,7 +15,11 @@ from anki_note_linker.config.schema import default_config
 @pytest.fixture
 def graph_runtime(monkeypatch):
     mw = SimpleNamespace(
-        reviewer=SimpleNamespace(card=None, state="answer"), addonManager=SimpleNamespace(setWebExports=Mock())
+        reviewer=SimpleNamespace(card=object(), state="answer"),
+        state="review",
+        addonManager=SimpleNamespace(setWebExports=Mock()),
+        mwWidget=SimpleNamespace(setParent=Mock()),
+        setCentralWidget=Mock(),
     )
     state = SimpleNamespace(
         addon=SimpleNamespace(
@@ -38,13 +42,8 @@ def graph_runtime(monkeypatch):
         "aqt.utils": {"restoreGeom": Mock(), "saveGeom": Mock(), "tooltip": Mock()},
         "aqt.webview": {"AnkiWebView": object},
         "aqt.browser.previewer": {"BrowserPreviewer": object},
-        "anki_note_linker.runtime.configuration": {"config": config, "ConfigView": object},
+        "anki_note_linker.runtime.configuration": {"config": config, "ConfigView": SimpleNamespace(configView=None)},
         "anki_note_linker.runtime.i18n": {"getTr": lambda text: text},
-        "anki_note_linker.runtime.lifecycle": {
-            "cleanup_webview": Mock(),
-            "enable_immediate_profile_close": Mock(),
-            "remove_hook_safely": Mock(),
-        },
         "anki_note_linker.runtime.web_pages": {
             "legacy_graph_page": Mock(),
             "links_page": Mock(),
@@ -75,7 +74,7 @@ def graph_runtime(monkeypatch):
     monkeypatch.setattr(package, "state", state, raising=False)
     runtime_root = Path(__file__).resolve().parents[3] / "src/addon/anki_note_linker/runtime"
     modules = []
-    for name in ("state", "global_graph", "reviewer"):
+    for name in ("state", "lifecycle", "global_graph", "reviewer"):
         module_name = f"anki_note_linker.runtime.{name}"
         spec = importlib.util.spec_from_file_location(module_name, runtime_root / f"{name}.py")
         assert spec is not None and spec.loader is not None
@@ -86,12 +85,12 @@ def graph_runtime(monkeypatch):
             monkeypatch.setattr(module, "addon", state.addon)
             monkeypatch.setattr(package, "state", module)
         modules.append(module)
-    graph = modules[1].GlobalGraph.__new__(modules[1].GlobalGraph)
+    graph = modules[2].GlobalGraph.__new__(modules[2].GlobalGraph)
     graph._closed = False
     graph.needRefreshAgain = False
     graph.noteCache = {}
     graph.searchedIds = {1, 2}
-    controller = modules[2].ReviewerMixin()
+    controller = modules[3].ReviewerMixin()
     for name in (
         "injectReviewerPanelsToMainWindow",
         "ensureReviewerLinksPage",
@@ -101,7 +100,13 @@ def graph_runtime(monkeypatch):
     ):
         setattr(controller, name, Mock())
     return SimpleNamespace(
-        graph=graph, controller=controller, config=config, reviewer=mw.reviewer, values=modules[0], module=modules[1]
+        graph=graph,
+        controller=controller,
+        config=config,
+        reviewer=mw.reviewer,
+        values=modules[0],
+        module=modules[2],
+        mw=mw,
     )
 
 
@@ -123,6 +128,65 @@ def test_review_creates_only_enabled_panels(graph_runtime, links, graph):
     context.controller.onToggleReviewerGraphPanel(False)
     context.controller.ensureReviewerLinksPage.assert_not_called()
     context.controller.ensureReviewerGraphPage.assert_not_called()
+
+
+def test_reviewer_cleanup_runs_once_when_restoring_focus_reenters_cleanup(graph_runtime):
+    context = graph_runtime
+    splitter = Mock()
+    links_page = Mock()
+    graph_page = Mock()
+    context.reviewer.linksPageSplitter = splitter
+    context.reviewer.panelSplitter = Mock()
+    context.reviewer.linksPage = links_page
+    context.reviewer.graphPage = graph_page
+
+    def restore_central_widget(_widget):
+        # Restoring the central widget can synchronously enter another Anki hook.
+        context.mw.setCentralWidget.side_effect = None
+        context.controller.onReviewerEnd()
+
+    context.mw.setCentralWidget.side_effect = restore_central_widget
+    context.controller.onReviewerEnd()
+    context.controller.onProfileWillClose()
+
+    context.mw.setCentralWidget.assert_called_once_with(context.mw.mwWidget)
+    splitter.deleteLater.assert_called_once_with()
+    for page in (links_page, graph_page):
+        page.cleanup.assert_called_once_with()
+        page.deleteLater.assert_called_once_with()
+    for attribute in ("linksPageSplitter", "panelSplitter", "linksPage", "graphPage"):
+        assert not hasattr(context.reviewer, attribute)
+
+
+@pytest.mark.parametrize("old_state", ["review", "resetRequired"])
+def test_reviewer_cleanup_waits_until_leaving_review(graph_runtime, old_state):
+    context = graph_runtime
+    context.reviewer.linksPageSplitter = Mock()
+    for new_state in ("resetRequired", "review"):
+        context.mw.state = new_state
+        context.controller.onReviewerStateWillChange(new_state, old_state)
+    context.mw.setCentralWidget.assert_not_called()
+
+    def restore_central_widget(_widget):
+        assert context.mw.state == "overview"
+
+    context.mw.setCentralWidget.side_effect = restore_central_widget
+    context.mw.state = "overview"
+    context.controller.onReviewerStateWillChange("overview", old_state)
+    context.mw.setCentralWidget.assert_called_once_with(context.mw.mwWidget)
+
+
+@pytest.mark.parametrize("actual_state,card", [("overview", object()), ("review", None)])
+def test_stale_or_empty_review_does_not_create_panels(graph_runtime, actual_state, card):
+    context = graph_runtime
+    context.mw.state = actual_state
+    context.reviewer.card = card
+    context.config["showLinksPageInReviewerAutomatically"] = True
+    context.config["showGraphPageInReviewerAutomatically"] = True
+
+    context.controller.onStateChange("review", "overview")
+
+    context.controller.injectReviewerPanelsToMainWindow.assert_not_called()
 
 
 def test_repeated_tagged_note_updates_do_not_accumulate_edges(graph_runtime):

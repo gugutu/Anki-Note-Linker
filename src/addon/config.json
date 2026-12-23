@@ -34,6 +34,7 @@
   "localGraph-tagNodeColor": [127, 199, 132],
   "localGraph-backgroundColor": [16, 16, 32],
   "globalGraph-defaultSearchText": "deck:current",
+  "globalGraph-rememberSearch": false,
   "globalGraph-defaultHighlightFilter": "is:due",
   "globalGraph-defaultShowSingleNode": false,
   "globalGraph-defaultShowTags": false,

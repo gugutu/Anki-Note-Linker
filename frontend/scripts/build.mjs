@@ -21,6 +21,7 @@ await build({
   },
   format: "iife",
   legalComments: "none",
+  loader: { ".svg": "dataurl" },
   minify: false,
   outdir: outputDirectory,
   platform: "browser",

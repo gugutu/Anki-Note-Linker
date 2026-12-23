@@ -38,8 +38,7 @@ class ReviewerMixin:
     def onProfileWillClose(self):
         if state.globalGraph is not None:
             state.globalGraph.close()
-        if ConfigView.configView is not None:
-            ConfigView.configView.close()
+        ConfigView.close_all()
         self.onReviewerEnd()
 
     def onReviewerEnd(self):
@@ -125,12 +124,12 @@ class ReviewerMixin:
         menu.addAction(toggleGraphAction)
         menu.addSeparator()
 
-    def refreshReviewerPanel(self, card: Optional[Card], waitingForShowAnswer=False):
+    def refreshReviewerPanel(self, card: Optional[Card], waitingForShowAnswer=False, *, graph_only=False):
         if card is None or self._reviewer_cleanup_pending:
             return
         if not hasattr(mw.reviewer, "linksPage") and not hasattr(mw.reviewer, "graphPage"):
             return
-        links_show = getattr(mw.reviewer, "showLinksPage", False)
+        links_show = not graph_only and getattr(mw.reviewer, "showLinksPage", False)
         graph_show = getattr(mw.reviewer, "showGraphPage", False)
         if links_show or graph_show:
             log("-----refresh reviewer panel")
@@ -198,9 +197,11 @@ class ReviewerMixin:
                 allConnections = local_graph_connections(allNodes, graphTitles or {})
                 if config["showTagsInLocalGraph"]:
                     append_local_tag_nodes(currentNode.id, note.tags, allJsNodes, allConnections)
-                mw.reviewer.graphPage.eval(local_graph_script(allJsNodes, allConnections, True, True, config))
+                mw.reviewer.graphPage.eval(
+                    local_graph_script(allJsNodes, allConnections, not graph_only, not graph_only, config)
+                )
             try:
-                if state.globalGraph is not None:
+                if not graph_only and state.globalGraph is not None:
                     state.globalGraph.centerOnNote(card.note().id)
             except (AttributeError, RuntimeError) as error:
                 log("Unable to center the closing global graph window:", error)

@@ -43,3 +43,8 @@ interface Window {
   ) => void;
   setConfig: () => void;
 }
+
+declare module "*.svg" {
+  const url: string;
+  export default url;
+}

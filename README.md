@@ -97,11 +97,13 @@ Open current note in new window by using the right-click menu or the default sho
 
 To include the current note's tags as connected nodes in the editor and reviewer graphs, enable `Show current note's tags in local graphs` in the add-on configuration. Click a tag node to search for that tag in the browser.
 
-You can customize node and background colors separately for local and global graphs under the `Relationship Graph` settings.
+Click the gear in the upper-right corner of a local graph or open `Local Graph Settings` in the add-on configuration to customize panel visibility, tags, link titles, and colors.
 
 ### Global relationship graph
 
 Entrance: `Menu -> Anki Note Linker -> Global Relationship Graph`
+
+Open `Settings` in the graph toolbar or `Global Graph Settings` in the add-on configuration. Changes apply when saved. Enable `Remember the last search and filters` to reopen the graph with your last successful search instead of the defaults. This is off by default.
 
 Notes whose cards are all suspended are hidden by default. Use `Display suspended notes` in the graph toolbar to include them.
 

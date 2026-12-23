@@ -14,9 +14,9 @@ from aqt.qt import (
     QHBoxLayout,
     QIcon,
     QLabel,
-    QPainterPath,
+    QPainter,
+    QPen,
     QRectF,
-    QRegion,
     QSize,
     Qt,
     QTimer,
@@ -40,7 +40,9 @@ class HoverPreview(Previewer):
         super().__init__(None, mw, self._clear_reference)
         flags = getattr(Qt, "WindowType", Qt)
         self.setWindowFlags(flags.Tool | flags.FramelessWindowHint | flags.WindowDoesNotAcceptFocus)
-        self.setAttribute(getattr(Qt, "WidgetAttribute", Qt).WA_ShowWithoutActivating)
+        attributes = getattr(Qt, "WidgetAttribute", Qt)
+        self.setAttribute(attributes.WA_ShowWithoutActivating)
+        self.setAttribute(attributes.WA_TranslucentBackground)
         enable_immediate_profile_close(self)
         self.leave_timer = QTimer(self)
         self.leave_timer.setSingleShot(True)
@@ -56,6 +58,8 @@ class HoverPreview(Previewer):
         # Skip Previewer.open's saved geometry and keep its rendering pipeline intact.
         self._create_gui()
         self.bbox.hide()
+        # Keep the rectangular WebView inside the antialiased corners.
+        self.vbox.setContentsMargins(4, 4, 4, 0)
         self.vbox.setSpacing(0)
         self._restore_side()
         self._add_toolbar()
@@ -73,16 +77,22 @@ class HoverPreview(Previewer):
         self.render_card()
         self.show()
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        # Clip the embedded WebView as well as the toolbar.
-        outline = QPainterPath()
-        outline.addRoundedRect(QRectF(self.rect()), 8, 8)
-        self.setMask(QRegion(outline.toFillPolygon().toPolygon()))
+    def paintEvent(self, event):
+        # A QRegion mask quantizes the outline to whole logical pixels.
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(getattr(QPainter, "RenderHint", QPainter).Antialiasing)
+            border = self.palette().windowText().color()
+            border.setAlpha(48)
+            painter.setPen(QPen(border, 1))
+            painter.setBrush(self.palette().window())
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8)
+        finally:
+            painter.end()
 
     def _add_toolbar(self):
         bar = QHBoxLayout()
-        bar.setContentsMargins(8, 6, 8, 6)
+        bar.setContentsMargins(4, 6, 4, 6)
         bar.setSpacing(4)
         theme = "dark" if self.palette().window().color().lightness() < 128 else "light"
         tint = "255,255,255" if theme == "dark" else "0,0,0"

@@ -63,6 +63,35 @@
         padding: 18px 0 8px;
     }
 
+    .graph-settings-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 12px 0;
+    }
+
+    .graph-settings-button {
+        flex: 1 1 155px;
+        min-width: 0;
+        box-sizing: border-box;
+        margin: 0;
+        padding: 4px 8px;
+        white-space: normal;
+        min-height: 32px;
+    }
+
+    .graph-subsection .setting-row {
+        gap: 12px;
+        white-space: normal;
+        min-height: 40px;
+        height: auto;
+    }
+
+    #globalSettings input[type="text"] {
+        width: 175px;
+        min-width: 90px;
+    }
+
     #content > div:last-child {
         border-bottom: none;
     }
@@ -72,8 +101,9 @@
         padding: 4px 0;
     }
 
-    .advanced-settings summary {
-        cursor: pointer;
+    .advanced-settings > h3 {
+        margin: 0;
+        font-size: 1em;
         font-weight: bold;
         height: 40px;
         line-height: 40px;
@@ -88,25 +118,43 @@
         margin-left: auto;
     }
 
-    .help-button {
-        margin-left: 8px;
-        width: 20px;
-        height: 20px;
+    button.help-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: 22px;
+        height: 22px;
+        min-width: 0;
+        min-height: 0;
+        margin: 0 0 0 8px;
         padding: 0;
-        border: 1px solid rgba(128, 128, 128, 0.8);
+        border: none;
         border-radius: 50%;
-        background: var(--canvas, #fff);
-        color: var(--text-fg, #222);
-        font-weight: bold;
-        line-height: 18px;
-        text-align: center;
+        background: transparent;
+        box-shadow: none;
+        color: inherit;
+        opacity: .75;
         cursor: pointer;
     }
 
-    .help-button:disabled {
+    .help-button::before {
+        content: "";
+        width: 18px;
+        height: 18px;
+        background: currentColor;
+        -webkit-mask: var(--help-icon) center / contain no-repeat;
+        mask: var(--help-icon) center / contain no-repeat;
+    }
+
+    button.help-button:enabled:hover,
+    button.help-button:focus-visible {
+        opacity: 1;
+        background: rgba(128, 128, 128, .15);
+    }
+
+    button.help-button:disabled {
         cursor: default;
-        color: rgba(128, 128, 128, 0.9);
-        border-color: rgba(128, 128, 128, 0.45);
     }
 
     .disabled-setting {
@@ -198,8 +246,7 @@
         <div style="border-bottom: none;"><label class="noteFieldsDisplayedInTheNoteSummary"></label>
             <button class="help-button" onclick="alert(getTr('The note fields displayed in the note summary (content shown in the link panel or graphic). \n' +
         'The add-on will find the first matching field to display as the note summary. \n' +
-        'If no field is set or there is no matching field, the first field of the note will be used by default.'))">?
-            </button>
+        'If no field is set or there is no matching field, the first field of the note will be used by default.'))"></button>
         </div>
         <div id="noteFieldsDisplayedInTheNoteSummary" style="height: auto; display: block; border-bottom: none;"></div>
         <div style="height: auto;">
@@ -209,7 +256,11 @@
         </div>
         <section class="graph-section" aria-labelledby="title-relationshipGraph">
             <h2 class="title" id="title-relationshipGraph">Relationship Graph</h2>
-            <section class="graph-subsection" aria-labelledby="title-localGraph">
+            <div class="graph-settings-actions">
+                <button type="button" class="graph-settings-button" id="openLocalSettings" onclick="pycmd('AnkiNoteLinker-openLocalSettings')">Local Graph Settings</button>
+                <button type="button" class="graph-settings-button" id="openGlobalSettings" onclick="pycmd('AnkiNoteLinker-openGraphSettings')">Global Graph Settings</button>
+            </div>
+            <section hidden id="localSettings" class="graph-subsection" aria-labelledby="title-localGraph">
                 <h3 id="title-localGraph">Local Graph Settings</h3>
                 <div class="setting-row"><label class="showGraphPageAutomatically" for="showGraphPageAutomatically"></label>
                     <input id="showGraphPageAutomatically" type="checkbox">
@@ -223,8 +274,8 @@
                 <div class="setting-row"><label class="showLinkTitlesInLocalGraph" for="showLinkTitlesInLocalGraph"></label>
                     <input id="showLinkTitlesInLocalGraph" type="checkbox">
                 </div>
-                <details class="advanced-settings">
-                    <summary id="localGraphColorsSummary">Colors</summary>
+                <section class="advanced-settings">
+                    <h3 id="localGraphColorsSummary">Colors</h3>
                     <div class="setting-row"><label class="localGraph-currentNodeColor" for="localGraph-currentNodeColor"></label>
                         <input id="localGraph-currentNodeColor" type="color">
                     </div>
@@ -240,10 +291,13 @@
                     <div class="setting-row"><label class="localGraph-backgroundColor" for="localGraph-backgroundColor"></label>
                         <input id="localGraph-backgroundColor" type="color">
                     </div>
-                </details>
+                </section>
             </section>
-            <section class="graph-subsection" aria-labelledby="title-globalGraph">
+            <section hidden id="globalSettings" class="graph-subsection" aria-labelledby="title-globalGraph">
                 <h3 id="title-globalGraph">Global Graph Settings</h3>
+                <div class="setting-row"><label class="globalGraph-rememberSearch" for="globalGraph-rememberSearch"></label>
+                    <input id="globalGraph-rememberSearch" type="checkbox">
+                </div>
                 <div class="setting-row"><label class="globalGraph-defaultSearchText"></label>
                     <input id="globalGraph-defaultSearchText" type="text">
                 </div>
@@ -278,8 +332,8 @@
                         </label>
                     </div>
                 </div>
-                <details class="advanced-settings">
-                    <summary id="globalGraphColorsSummary">Colors</summary>
+                <section class="advanced-settings">
+                    <h3 id="globalGraphColorsSummary">Colors</h3>
                     <div class="setting-row"><label class="globalGraph-nodeColor" for="globalGraph-nodeColor"></label>
                         <input id="globalGraph-nodeColor" type="color">
                     </div>
@@ -292,53 +346,52 @@
                     <div class="setting-row"><label class="globalGraph-backgroundColor" for="globalGraph-backgroundColor"></label>
                         <input id="globalGraph-backgroundColor" type="color">
                     </div>
-                </details>
+                </section>
             </section>
-            <details class="advanced-settings">
-                <summary id="advancedGraphZoomSummary">Advanced Graph Zoom Settings (Shared)</summary>
+            <section class="advanced-settings">
+                <h3 id="advancedGraphZoomSummary">Advanced Graph Zoom Settings (Shared)</h3>
                 <div class="setting-row"><label class="enableSmoothGraphZoom">Enable Smooth Graph Zoom</label>
                     <input id="enableSmoothGraphZoom" type="checkbox">
-                    <button class="help-button" id="enableSmoothGraphZoom-help">?</button>
+                    <button class="help-button" id="enableSmoothGraphZoom-help"></button>
                 </div>
                 <div class="setting-row"><label class="graphZoom-zoomOutLimit">Zoom-out limit</label>
                     <input id="graphZoom-zoomOutLimit" type="number" min="0.001" max="1" step="0.001">
-                    <button class="help-button" id="graphZoom-zoomOutLimit-help">?</button>
+                    <button class="help-button" id="graphZoom-zoomOutLimit-help"></button>
                 </div>
                 <div class="setting-row"><label class="graphZoom-zoomInLimit">Zoom-in limit</label>
                     <input id="graphZoom-zoomInLimit" type="number" min="1" max="100" step="1">
-                    <button class="help-button" id="graphZoom-zoomInLimit-help">?</button>
+                    <button class="help-button" id="graphZoom-zoomInLimit-help"></button>
                 </div>
                 <div class="setting-row"><label class="graphZoom-normalZoomSpeed">Normal zoom speed</label>
                     <input id="graphZoom-normalZoomSpeed" type="number" min="0.1" max="5" step="0.1">
-                    <button class="help-button" id="graphZoom-normalZoomSpeed-help">?</button>
+                    <button class="help-button" id="graphZoom-normalZoomSpeed-help"></button>
                 </div>
                 <div class="setting-row"><label class="graphZoom-smoothZoomSpeed">Smooth zoom speed</label>
                     <input id="graphZoom-smoothZoomSpeed" type="number" min="0.1" max="5" step="0.1">
-                    <button class="help-button" id="graphZoom-smoothZoomSpeed-help">?</button>
+                    <button class="help-button" id="graphZoom-smoothZoomSpeed-help"></button>
                 </div>
                 <div class="setting-row"><label class="graphZoom-smoothStepLimit">Smooth zoom step limit</label>
                     <input id="graphZoom-smoothStepLimit" type="number" min="0.01" max="1" step="0.01">
-                    <button class="help-button" id="graphZoom-smoothStepLimit-help">?</button>
+                    <button class="help-button" id="graphZoom-smoothStepLimit-help"></button>
                 </div>
                 <div class="setting-row"><label class="graphZoom-smoothResponseRange">Smooth zoom response range</label>
                     <input id="graphZoom-smoothResponseRange" type="number" min="0.05" max="2" step="0.05">
-                    <button class="help-button" id="graphZoom-smoothResponseRange-help">?</button>
+                    <button class="help-button" id="graphZoom-smoothResponseRange-help"></button>
                 </div>
                 <div class="setting-row"><label class="graphZoom-smoothDurationMs">Smooth zoom duration (ms)</label>
                     <input id="graphZoom-smoothDurationMs" type="number" min="0" max="1000" step="10">
-                    <button class="help-button" id="graphZoom-smoothDurationMs-help">?</button>
+                    <button class="help-button" id="graphZoom-smoothDurationMs-help"></button>
                 </div>
                 <div class="setting-row"><label class="graphZoom-autoFitZoomInLimit">Auto-fit zoom-in limit</label>
                     <input id="graphZoom-autoFitZoomInLimit" type="number" min="0.1" max="10" step="0.1">
-                    <button class="help-button" id="graphZoom-autoFitZoomInLimit-help">?</button>
+                    <button class="help-button" id="graphZoom-autoFitZoomInLimit-help"></button>
                 </div>
-            </details>
+            </section>
         </section>
         <div class="title">
             <span id="title-shortcuts">shortcuts</span>
             <button class="help-button" id="mac-shortcuts-help" style="display: none; margin-left: 10px;"
-                    onclick="alert(getTr('On macOS, new installs use Command + Option shortcuts to avoid conflicts with Option-based character input. Anki/Qt may display these shortcuts as Ctrl+Alt in the configuration. Existing shortcut settings are not changed.'))">?
-            </button>
+                    onclick="alert(getTr('On macOS, new installs use Command + Option shortcuts to avoid conflicts with Option-based character input. Anki/Qt may display these shortcuts as Ctrl+Alt in the configuration. Existing shortcut settings are not changed.'))"></button>
         </div>
         <div><label class="shortcuts-copyNoteID"></label>
             <input id="shortcuts-copyNoteID" type="text">

@@ -75,6 +75,25 @@ async function initializeNewGraph(
   await expect(page.locator(failure === "both" ? "[role=alert]" : "canvas")).toBeVisible();
 }
 
+for (const context of ["EDIT_CURRENT", "REVIEWER", "GLOBAL_GRAPH"]) {
+  test(`${context} shows a settings shortcut only on local graphs`, async ({ page }) => {
+    await page.setViewportSize({ width: 240, height: 300 });
+    await initializeNewGraph(page, false, false, context);
+    const button = page.getByRole("button", { name: "Local Graph Settings" });
+    if (context === "GLOBAL_GRAPH") {
+      await expect(button).toHaveCount(0);
+      return;
+    }
+    await expect(button).toHaveCSS("width", "22px");
+    await expect(button).toHaveCSS("height", "22px");
+    await expect(button).toHaveCSS("right", "8px");
+    await expect(button).toHaveCSS("top", "8px");
+    expect(await button.evaluate((el) => getComputedStyle(el, "::before").maskImage)).toContain("data:image/svg");
+    await button.click();
+    expect(await page.evaluate(() => window.commands?.at(-1))).toBe("AnkiNoteLinker-openLocalSettings");
+  });
+}
+
 async function loadSingleNode(page: Page): Promise<{ x: number; y: number }> {
   await page.evaluate(async (nodeId) => {
     await window.AnkiNoteLinkerNewGraph.reloadPage(

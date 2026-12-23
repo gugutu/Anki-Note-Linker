@@ -19,6 +19,7 @@ from aqt import (
     QVBoxLayout,
     QWidget,
     gui_hooks,
+    mw,
     qconnect,
 )
 from aqt.errors import show_exception
@@ -28,7 +29,7 @@ from aqt.webview import AnkiWebView
 
 from ..core.graph import build_global_graph_note_search, build_global_graph_search
 from . import state
-from .configuration import config
+from .configuration import ConfigView, config
 from .i18n import getTr
 from .lifecycle import cleanup_webview, enable_immediate_profile_close, remove_hook_safely
 from .state import Connection, NoteNode, TitledConnection, log
@@ -57,30 +58,23 @@ class GlobalGraph(QWidget):
         self.setLayout(outerLayout)
         self.topBar = QWidget(self)
         self.topBar.setLayout(topBarLayout)
-        self.topBar.setFixedHeight(30)
+        self.topBar.setMinimumHeight(30)
         restoreGeom(self, "GlobalGraph", default_size=(1000, 600))
         self.web = AnkiWebView(self, title="GlobalGraph")
         self.web.stdHtml(new_graph_page("GLOBAL_GRAPH"))
         self.web.set_bridge_command(lambda s: s, self)
         outerLayout.addWidget(self.topBar)
-        outerLayout.addWidget(self.web)
+        outerLayout.addWidget(self.web, 1)
         self.lineEdit = QLineEdit()
-        self.lineEdit.setText(config["globalGraph-defaultSearchText"])
         self.lineEdit2 = QLineEdit()
-        self.lineEdit2.setText(config["globalGraph-defaultHighlightFilter"])
         self.showSingleNodesCheckBox = QCheckBox(getTr("Display single nodes"))
-        self.showSingleNodesCheckBox.setChecked(config["globalGraph-defaultShowSingleNode"])
         self.showTagNodesCheckBox = QCheckBox(getTr("Display tag nodes"))
-        self.showTagNodesCheckBox.setChecked(config["globalGraph-defaultShowTags"])
         self.showSuspendedNotesCheckBox = QCheckBox(getTr("Display suspended notes"))
-        self.showSuspendedNotesCheckBox.setChecked(config["globalGraph-defaultShowSuspended"])
         self.showSuspendedNotesCheckBox.setToolTip(
             getTr("When this option is off, notes remain visible if at least one of their cards is not suspended.")
         )
         self.sButton = QPushButton(getTr("Search"))
-        qconnect(
-            self.sButton.clicked, lambda: self.refreshGlobalGraph(resetCenter=True, reason="Search Button Clicked")
-        )
+        qconnect(self.sButton.clicked, self._search)
         topBarLayout.addWidget(QLabel(getTr("Search notes:")))
         topBarLayout.addWidget(self.lineEdit)
         topBarLayout.addWidget(QLabel(getTr("Highlight specified notes:")))
@@ -89,18 +83,75 @@ class GlobalGraph(QWidget):
         topBarLayout.addWidget(self.showTagNodesCheckBox)
         topBarLayout.addWidget(self.showSuspendedNotesCheckBox)
         topBarLayout.addWidget(self.sButton)
+        settings_button = QPushButton(getTr("Settings"))
+        qconnect(settings_button.clicked, ConfigView.openGraphSettings)
+        topBarLayout.addWidget(settings_button)
 
+        self._restore_filters()
+
+        self._pending_filters = None
+        self._applied_filters = self._read_filters()
         enable_immediate_profile_close(self)
         self.activateWindow()
         self.show()
         self.refreshGlobalGraph(adaptScale=True, reason="Init Global Graph")
+
+    def _restore_filters(self):
+        saved = config.get("globalGraph-lastSearch") if config.get("globalGraph-rememberSearch") else None
+        filters = {}
+        for key, value in self._read_filters().items():
+            candidate = saved.get(key) if isinstance(saved, dict) else None
+            filters[key] = candidate if isinstance(candidate, type(value)) else config[key]
+        self._set_filters(filters)
+
+    def _set_filters(self, filters):
+        setters = {
+            "globalGraph-defaultSearchText": self.lineEdit.setText,
+            "globalGraph-defaultHighlightFilter": self.lineEdit2.setText,
+            "globalGraph-defaultShowSingleNode": self.showSingleNodesCheckBox.setChecked,
+            "globalGraph-defaultShowTags": self.showTagNodesCheckBox.setChecked,
+            "globalGraph-defaultShowSuspended": self.showSuspendedNotesCheckBox.setChecked,
+        }
+        for key, value in filters.items():
+            setters[key](value)
+
+    def apply_settings(self, changes):
+        if self._closed:
+            return
+        updated = {key: value for key, value in changes.items() if key in self._applied_filters}
+        if updated:
+            self._set_filters(updated)
+            self._pending_filters = {**(self._pending_filters or self._applied_filters), **updated}
+        elif changes.get("globalGraph-rememberSearch") and self.lastSearchState is not None:
+            self._remember_filters(self._applied_filters)
+        if changes.keys() == {"globalGraph-rememberSearch"}:
+            return
+        self.refreshGlobalGraph(reason="Global graph settings")
+
+    def _remember_filters(self, filters):
+        if config.get("globalGraph-rememberSearch") and config.get("globalGraph-lastSearch") != filters:
+            config["globalGraph-lastSearch"] = filters.copy()
+            mw.addonManager.writeConfig(__name__, config)
+
+    def _read_filters(self):
+        return {
+            "globalGraph-defaultSearchText": self.lineEdit.text(),
+            "globalGraph-defaultHighlightFilter": self.lineEdit2.text(),
+            "globalGraph-defaultShowSingleNode": self.showSingleNodesCheckBox.isChecked(),
+            "globalGraph-defaultShowTags": self.showTagNodesCheckBox.isChecked(),
+            "globalGraph-defaultShowSuspended": self.showSuspendedNotesCheckBox.isChecked(),
+        }
+
+    def _search(self):
+        self._pending_filters = self._read_filters()
+        self.refreshGlobalGraph(reason="Search Button Clicked")
 
     def onOpChange(self, changes: OpChanges, handler: Optional[object]):
         if not self._closed and (changes.study_queues or changes.notetype):
             self.refreshGlobalGraph(reason="onOpChange")
 
     def onTagUpdate(self, note: Note):
-        if not self._closed and self.showTagNodesCheckBox.isChecked():
+        if not self._closed and (self._pending_filters or self._applied_filters)["globalGraph-defaultShowTags"]:
             self.refreshGlobalGraph(reason="tag of note changed", changedTagNote=note)
 
     def rebuildCache(
@@ -201,11 +252,14 @@ class GlobalGraph(QWidget):
             return
 
         self.inRefreshProcess = True
-        searchText = self.lineEdit.text()
-        highlightText = self.lineEdit2.text()
-        showSingle = self.showSingleNodesCheckBox.isChecked()
-        showTags = self.showTagNodesCheckBox.isChecked()
-        showSuspended = self.showSuspendedNotesCheckBox.isChecked()
+        # Keep edits made while a query is running separate from the submitted search.
+        filters = self._pending_filters or self._applied_filters
+        resetCenter = resetCenter or self._pending_filters is not None
+        searchText = filters["globalGraph-defaultSearchText"]
+        highlightText = filters["globalGraph-defaultHighlightFilter"]
+        showSingle = filters["globalGraph-defaultShowSingleNode"]
+        showTags = filters["globalGraph-defaultShowTags"]
+        showSuspended = filters["globalGraph-defaultShowSuspended"]
         showLinkTitles = config["globalGraph-defaultShowLinkTitles"]
         searchState = (searchText, highlightText, showTags, showSuspended, showLinkTitles)
 
@@ -263,6 +317,10 @@ class GlobalGraph(QWidget):
                 return
 
             self.lastSearchState = searchState
+            if self._pending_filters is filters:
+                self._applied_filters = filters
+                self._pending_filters = None
+                self._remember_filters(filters)
             nodes, connections = snapshot
             self.web.eval(
                 f'''reloadPage(
@@ -283,6 +341,8 @@ class GlobalGraph(QWidget):
             if self._closed:
                 return
             self.lastSearchState = None
+            if not self.needRefreshAgain:
+                self._pending_filters = None
             if isinstance(e, SearchError):
                 show_exception(parent=self, exception=e)
             else:

@@ -1,3 +1,4 @@
+import helpIcon from "lucide-static/icons/circle-question-mark.svg";
 import { requireElement, setTranslatedLabel, setTranslatedText } from "../shared/dom";
 
 interface NumberSetting {
@@ -83,6 +84,7 @@ const graphZoomNumberSettings: readonly NumberSetting[] = [
   },
 ];
 
+const settings = document.documentElement.dataset.settings ?? "general";
 const checkboxKeys = [
   "showLinksPageAutomatically",
   "showGraphPageAutomatically",
@@ -97,6 +99,7 @@ const checkboxKeys = [
   "enableImagePreview",
   "enableLinkHoverPreview",
   "enableSmoothGraphZoom",
+  "globalGraph-rememberSearch",
   "globalGraph-defaultShowSingleNode",
   "globalGraph-defaultShowTags",
   "globalGraph-defaultShowLinkTitles",
@@ -235,35 +238,60 @@ function loadNoteFields(config: AddonConfig | null, useConfig = true): void {
   renderNoteFields();
 }
 
+function onThisPage(key: string): boolean {
+  return document.getElementById(key) !== null;
+}
+
 function readConfig(config: AddonConfig): void {
   for (const key of checkboxKeys) {
+    if (!onThisPage(key)) continue;
     const fallback = key === "enableImagePreview" || key === "hideNoteLinkIdsInBrowser";
     input(key).checked = booleanValue(config, key, fallback);
   }
-  for (const setting of graphZoomNumberSettings) {
-    readNumberSetting(config, setting);
+  for (const key of textKeys) {
+    if (onThisPage(key)) input(key).value = stringValue(config, key);
   }
+  for (const key of colorKeys) {
+    if (onThisPage(key)) input(key).value = rgbToHex(config[key]);
+  }
+  if (settings === "global") {
+    const degreeSizing = stringValue(config, "globalGraph-nodeDegreeSizing", "none");
+    input("globalGraph-nodeDegreeSizing-none-radio").checked = degreeSizing === "none";
+    input("globalGraph-nodeDegreeSizing-out-radio").checked = degreeSizing === "out";
+    input("globalGraph-nodeDegreeSizing-all-radio").checked = degreeSizing === "all";
+    return;
+  }
+  if (settings === "local") return;
+  for (const setting of graphZoomNumberSettings) readNumberSetting(config, setting);
   updateSmoothGraphZoomControls();
-
   input("location-left-radio").checked = config.location === "left";
   input("location-right-radio").checked = config.location !== "left";
   input("positionRelativeToReviewer-left-radio").checked = config.positionRelativeToReviewer === "left";
   input("positionRelativeToReviewer-right-radio").checked = config.positionRelativeToReviewer !== "left";
-  for (const key of textKeys) {
-    input(key).value = stringValue(config, key);
-  }
   loadNoteFields(config);
-
-  const degreeSizing = stringValue(config, "globalGraph-nodeDegreeSizing", "none");
-  input("globalGraph-nodeDegreeSizing-none-radio").checked = degreeSizing === "none";
-  input("globalGraph-nodeDegreeSizing-out-radio").checked = degreeSizing === "out";
-  input("globalGraph-nodeDegreeSizing-all-radio").checked = degreeSizing === "all";
-  for (const key of colorKeys) {
-    input(key).value = rgbToHex(config[key]);
-  }
 }
 
 function setConfig(): void {
+  const values: AddonConfig = {};
+  for (const key of checkboxKeys) {
+    if (onThisPage(key)) values[key] = input(key).checked;
+  }
+  for (const key of colorKeys) {
+    if (onThisPage(key)) values[key] = hexToRgb(input(key).value);
+  }
+  if (settings === "global") {
+    for (const key of textKeys) {
+      if (onThisPage(key)) values[key] = input(key).value;
+    }
+    values["globalGraph-nodeDegreeSizing"] = input("globalGraph-nodeDegreeSizing-none-radio").checked
+      ? "none" : input("globalGraph-nodeDegreeSizing-out-radio").checked ? "out" : "all";
+    pycmd(`AnkiNoteLinker-config-ok${JSON.stringify(values)}`);
+    return;
+  }
+  if (settings === "local") {
+    pycmd(`AnkiNoteLinker-config-ok${JSON.stringify(values)}`);
+    return;
+  }
   const ratioPattern = /^\d+:\d+$/;
   const ratioKeys = ["splitRatio", "splitRatioBetweenLinksPageAndGraphPage", "splitRatioBetweenReviewerAndPanel"];
   if (ratioKeys.some((key) => !ratioPattern.test(input(key).value))) {
@@ -274,9 +302,6 @@ function setConfig(): void {
     input("linkMaxLines").value = stringValue(userConfig, "linkMaxLines", "5");
   }
 
-  for (const key of checkboxKeys) {
-    userConfig[key] = input(key).checked;
-  }
   const zoomValues: Record<string, number> = {};
   for (const setting of graphZoomNumberSettings) {
     zoomValues[setting.key] = getNumberSetting(setting);
@@ -285,23 +310,15 @@ function setConfig(): void {
     alert(getTr("Zoom-out limit must be smaller than zoom-in limit."));
     return;
   }
-  Object.assign(userConfig, zoomValues);
+  Object.assign(values, zoomValues);
 
-  userConfig.location = input("location-left-radio").checked ? "left" : "right";
-  userConfig.positionRelativeToReviewer = input("positionRelativeToReviewer-left-radio").checked ? "left" : "right";
+  values.location = input("location-left-radio").checked ? "left" : "right";
+  values.positionRelativeToReviewer = input("positionRelativeToReviewer-left-radio").checked ? "left" : "right";
   for (const key of textKeys) {
-    userConfig[key] = input(key).value;
+    if (onThisPage(key)) values[key] = input(key).value;
   }
-  userConfig.noteFieldsDisplayedInTheNoteSummary = [...noteFields];
-  userConfig["globalGraph-nodeDegreeSizing"] = input("globalGraph-nodeDegreeSizing-none-radio").checked
-    ? "none"
-    : input("globalGraph-nodeDegreeSizing-out-radio").checked
-      ? "out"
-      : "all";
-  for (const key of colorKeys) {
-    userConfig[key] = hexToRgb(input(key).value);
-  }
-  pycmd(`AnkiNoteLinker-config-ok${JSON.stringify(userConfig)}`);
+  values.noteFieldsDisplayedInTheNoteSummary = [...noteFields];
+  pycmd(`AnkiNoteLinker-config-ok${JSON.stringify(values)}`);
 }
 
 function initializeTranslations(): void {
@@ -312,6 +329,7 @@ function initializeTranslations(): void {
     enableSmoothGraphZoom: "Enable Smooth Graph Zoom",
     hideNoteLinkIdsInBrowser: "Hide note link IDs in browser table",
     "globalGraph-backgroundColor": "Graph background color",
+    "globalGraph-rememberSearch": "Remember the last search and filters",
     "globalGraph-defaultHighlightFilter": "Default filter text for highlighted nodes",
     "globalGraph-defaultSearchText": "Default search text",
     "globalGraph-defaultShowSingleNode": "Default display of single nodes",
@@ -364,7 +382,9 @@ function initializeTranslations(): void {
     localGraphColorsSummary: "Colors",
     globalGraphColorsSummary: "Colors",
     "button-cancel": "Cancel",
-    "button-ok": "OK",
+    "button-ok": settings === "general" ? "OK" : "Save",
+    openLocalSettings: "Local Graph Settings",
+    openGlobalSettings: "Global Graph Settings",
     "button-restoreDefaults": "Restore Defaults",
     "globalGraph-nodeDegreeSizing-all": "Total links",
     "globalGraph-nodeDegreeSizing-none": "Do not scale",
@@ -390,12 +410,25 @@ window.setConfig = setConfig;
 window.noteFieldsDisplayedInTheNoteSummaryConfigTemp = noteFields;
 
 initializeTranslations();
+document.documentElement.style.setProperty("--help-icon", `url(${JSON.stringify(helpIcon)})`);
+for (const button of document.querySelectorAll<HTMLButtonElement>(".help-button")) {
+  button.title = getTr("Show help");
+  button.setAttribute("aria-label", button.title);
+}
 requireElement("enableSmoothGraphZoom-help", HTMLButtonElement).addEventListener("click", () => {
   alert(getTr("Smoothly animates mouse wheel zoom. Leave off if zoom should feel immediate."));
 });
 input("enableSmoothGraphZoom").addEventListener("change", updateSmoothGraphZoomControls);
 if (isMac) {
   requireElement("mac-shortcuts-help", HTMLButtonElement).style.display = "inline-flex";
+}
+if (settings === "general") {
+  requireElement("globalSettings", HTMLElement).remove();
+  requireElement("localSettings", HTMLElement).remove();
+} else {
+  const section = requireElement(`${settings}Settings`, HTMLElement);
+  requireElement("content", HTMLElement).replaceChildren(section);
+  section.hidden = false;
 }
 window.addEventListener("resize", resizeScrollArea);
 resizeScrollArea();

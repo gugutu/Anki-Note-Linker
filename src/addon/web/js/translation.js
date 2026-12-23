@@ -4,6 +4,12 @@ function getTr(s) {
         return s;
     }
     switch (s) {
+        case 'Show help':
+            return '查看说明'
+        case 'Remember the last search and filters':
+            return '记住上次的搜索和筛选条件'
+        case 'Save':
+            return '保存'
         case 'Preview linked answers on hover in review and preview windows':
             return '在复习和预览界面悬停链接时显示目标卡片背面'
         case 'Unable to display the graph. Try changing the video driver in Anki preferences and restarting Anki.':

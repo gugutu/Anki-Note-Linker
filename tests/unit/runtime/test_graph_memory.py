@@ -48,7 +48,10 @@ def graph_runtime(monkeypatch):
         "aqt.utils": {"restoreGeom": Mock(), "saveGeom": Mock(), "tooltip": Mock()},
         "aqt.webview": {"AnkiWebView": object},
         "aqt.browser.previewer": {"BrowserPreviewer": object},
-        "anki_note_linker.runtime.configuration": {"config": config, "ConfigView": SimpleNamespace(configView=None)},
+        "anki_note_linker.runtime.configuration": {
+            "config": config,
+            "ConfigView": SimpleNamespace(close_all=Mock()),
+        },
         "anki_note_linker.runtime.i18n": {"getTr": lambda text: text},
         "anki_note_linker.runtime.web_pages": {
             "links_page": Mock(),
@@ -93,6 +96,7 @@ def graph_runtime(monkeypatch):
         modules.append(module)
     graph = modules[2].GlobalGraph.__new__(modules[2].GlobalGraph)
     graph._closed = False
+    graph._pending_filters = None
     graph.needRefreshAgain = False
     graph.noteCache = {}
     graph.linkTitles = None
@@ -118,6 +122,7 @@ def graph_runtime(monkeypatch):
         reviewer_module=modules[3],
         editor_panels=modules[4].EditorPanelsMixin(),
         config_view=modules[5].ConfigView,
+        settings=modules[5].config,
         mw=mw,
     )
 
@@ -285,18 +290,48 @@ def test_preview_close_does_not_skip_later_operation_hooks(graph_runtime, monkey
     assert callbacks == [next_hook]
 
 
+def test_config_windows_are_independent_and_close_together(graph_runtime, monkeypatch):
+    cls = graph_runtime.config_view
+
+    module = sys.modules[cls.__module__]
+    non_modal = object()
+    monkeypatch.setattr(module, "Qt", SimpleNamespace(WindowModality=SimpleNamespace(NonModal=non_modal)))
+    monkeypatch.setattr(module.anki, "lang", SimpleNamespace(current_lang="en"), raising=False)
+    monkeypatch.setattr(module, "getWebFileLink", lambda path: path)
+    monkeypatch.setattr(module, "QVBoxLayout", Mock())
+    monkeypatch.setattr(module, "AnkiWebView", Mock(side_effect=lambda *args, **kwargs: Mock()))
+    for name in ("setWindowTitle", "setMinimumWidth", "setLayout", "show", "raise_", "setWindowModality"):
+        monkeypatch.setattr(cls, name, Mock(), raising=False)
+    monkeypatch.setattr(cls, "isMinimized", lambda self: False, raising=False)
+    monkeypatch.setattr(cls, "close", lambda self: self.closeEvent(Mock()), raising=False)
+    monkeypatch.setattr(cls, "activateWindow", Mock(), raising=False)
+    cls.openConfigView()
+    cls._open("local")
+    cls.openGraphSettings()
+    local = cls._views["local"]
+    cls._open("local")
+    assert cls._views["local"] is local
+    assert cls.setWindowModality.call_count == 3
+    cls.setWindowModality.assert_called_with(non_modal)
+    windows = tuple(cls._views.values())
+    assert len(windows) == 3
+    cls.close_all()
+    assert not cls._views
+    assert all(window._closed and window.web is None for window in windows)
+
+
 def test_config_message_handler_survives_closing_and_reopening_window(graph_runtime):
     config_view = graph_runtime.config_view
-    old_view = SimpleNamespace(_closed=False, web=Mock())
+    old_view = SimpleNamespace(settings="general", _closed=False, web=Mock())
     old_view.close = lambda: config_view.closeEvent(old_view, Mock())
-    config_view.configView = old_view
+    config_view._views["general"] = old_view
     handled = (False, None)
 
     assert config_view.handlePycmd(handled, "AnkiNoteLinker-config-cancel", old_view) == (True, None)
     assert old_view._closed
-    assert config_view.configView is None
-    new_view = SimpleNamespace(_closed=False, close=Mock())
-    config_view.configView = new_view
+    assert not config_view._views
+    new_view = SimpleNamespace(settings="general", _closed=False, close=Mock())
+    config_view._views["general"] = new_view
     assert config_view.handlePycmd(handled, "AnkiNoteLinker-config-cancel", old_view) == handled
     new_view.close.assert_not_called()
     assert config_view.handlePycmd(handled, "AnkiNoteLinker-config-cancel", new_view) == (True, None)
@@ -475,6 +510,124 @@ def test_compact_graph_objects_preserve_serialized_fields(graph_runtime):
     }
 
 
+@pytest.mark.parametrize("remember", [False, True])
+def test_graph_remembers_only_successful_submitted_filters(graph_runtime, monkeypatch, remember):
+    graph_runtime.config["globalGraph-rememberSearch"] = remember
+    defaults = graph_runtime.config.copy()
+    graph = graph_runtime.graph
+    module = graph_runtime.module
+    manager = Mock()
+    monkeypatch.setattr(module.mw, "addonManager", manager, raising=False)
+    monkeypatch.setattr(module, "QColor", SimpleNamespace(fromRgb=lambda *args: args))
+    query = Mock()
+    monkeypatch.setattr(module, "QueryOp", query)
+    graph.qColorToString = lambda color: "rgb(0,0,0)"
+    graph.web = Mock()
+    graph.inRefreshProcess = False
+    graph.lineEdit = Mock()
+    graph.lineEdit.text.return_value = "deck:current"
+    graph.lineEdit2 = SimpleNamespace(text=lambda: "")
+    graph.showSingleNodesCheckBox = SimpleNamespace(isChecked=lambda: True)
+    graph.showTagNodesCheckBox = SimpleNamespace(isChecked=lambda: True)
+    graph.showSuspendedNotesCheckBox = SimpleNamespace(isChecked=lambda: True)
+    graph._applied_filters = graph._read_filters()
+    graph.lineEdit.text.return_value = "tag:中文"
+    graph._search()
+    graph.lineEdit.text.return_value = "draft"
+    manager.writeConfig.assert_not_called()
+    query.call_args.kwargs["success"](([], []))
+    assert manager.writeConfig.call_count == int(remember)
+    assert graph_runtime.config == (
+        dict(defaults, **{"globalGraph-lastSearch": graph._applied_filters}) if remember else defaults
+    )
+    if remember:
+        saved = graph_runtime.config["globalGraph-lastSearch"]
+        assert saved["globalGraph-defaultSearchText"] == "tag:中文"
+        assert saved["globalGraph-defaultHighlightFilter"] == ""
+        for name in ("SingleNode", "Tags", "Suspended"):
+            assert saved["globalGraph-defaultShow" + name] is True
+    graph._search()
+    query.return_value.failure.call_args.args[0](RuntimeError("invalid query"))
+    graph.refreshGlobalGraph(reason="background")
+    query.call_args.kwargs["success"](([], []))
+    assert graph.lastSearchState[0] == "tag:中文"
+    assert manager.writeConfig.call_count == int(remember)
+
+
+def test_local_settings_refresh_only_visible_graphs(graph_runtime, monkeypatch):
+    panels = graph_runtime.editor_panels
+    editor = Mock()
+    editor.graphPage.isHidden.return_value = False
+    panels.editors = {editor}
+    panels.refreshPage = Mock()
+    panels.refreshReviewerPanel = Mock()
+    monkeypatch.setattr(graph_runtime.values, "addon", panels)
+    graph_runtime.mw.state = "review"
+    graph_runtime.reviewer.showGraphPage = True
+    graph_runtime.reviewer.state = "question"
+    graph_runtime.reviewer.card = Mock()
+    view = graph_runtime.config_view
+    view._views["local"] = Mock(settings="local", _closed=False)
+    command = 'AnkiNoteLinker-config-ok{"showTagsInLocalGraph":true,"globalGraph-rememberSearch":true}'
+    view.handlePycmd((False, None), command, view._views["local"])
+    assert graph_runtime.settings["showTagsInLocalGraph"] is True
+    assert graph_runtime.settings["globalGraph-rememberSearch"] is False
+    panels.refreshPage.assert_called_once_with(
+        editor, adaptScale=False, target="graphPage", reason="settings", center_global=False
+    )
+    panels.refreshReviewerPanel.assert_called_once_with(
+        graph_runtime.reviewer.card, waitingForShowAnswer=True, graph_only=True
+    )
+
+
+def test_global_settings_are_independent_and_apply_live(graph_runtime):
+    view = graph_runtime.config_view
+    view._views["general"] = Mock(settings="general", _closed=False)
+    view._views["global"] = Mock(settings="global", _closed=False)
+    graph = graph_runtime.values.globalGraph = Mock()
+    settings = graph_runtime.settings
+    settings["globalGraph-rememberSearch"] = True
+    settings["globalGraph-lastSearch"] = {"globalGraph-defaultSearchText": "tag:old"}
+    prefix = "AnkiNoteLinker-config-ok"
+    view.handlePycmd(
+        (False, None), prefix + '{"globalGraph-rememberSearch":false,"location":"invalid"}', view._views["global"]
+    )
+    graph.apply_settings.assert_called_once_with({"globalGraph-rememberSearch": False})
+    assert "globalGraph-lastSearch" not in settings
+    assert settings["location"] != "invalid"
+    view.handlePycmd((False, None), prefix + '{"globalGraph-rememberSearch":true}', view._views["general"])
+    assert settings["globalGraph-rememberSearch"] is False
+
+
+def test_global_settings_preserve_unsubmitted_search(graph_runtime):
+    graph = graph_runtime.graph
+    graph.refreshGlobalGraph = Mock()
+    graph.lineEdit = Mock()
+    graph.lineEdit2 = Mock()
+    graph.showSingleNodesCheckBox = Mock()
+    graph.showTagNodesCheckBox = Mock()
+    graph.showSuspendedNotesCheckBox = Mock()
+    graph.lineEdit.text.return_value = "tag:original"
+    graph._applied_filters = graph._read_filters()
+    graph.lineEdit.text.return_value = "draft"
+    graph.lastSearchState = ("tag:original", "", False, False, False)
+    graph._remember_filters = Mock()
+    graph.apply_settings({"globalGraph-rememberSearch": True, "globalGraph-nodeColor": [1, 2, 3]})
+    graph._remember_filters.assert_called_once_with(graph._applied_filters)
+    graph.refreshGlobalGraph.reset_mock()
+    graph.apply_settings({"globalGraph-defaultShowTags": True})
+    graph.showTagNodesCheckBox.setChecked.assert_called_once_with(True)
+    graph.lineEdit.setText.assert_not_called()
+    assert graph._pending_filters["globalGraph-defaultSearchText"] == "tag:original"
+    graph.refreshGlobalGraph.assert_called_once()
+    graph_runtime.config["globalGraph-lastSearch"] = {"globalGraph-defaultSearchText": "tag:saved"}
+    graph._restore_filters()
+    graph.lineEdit.setText.assert_called_with(graph_runtime.config["globalGraph-defaultSearchText"])
+    graph_runtime.config["globalGraph-rememberSearch"] = True
+    graph._restore_filters()
+    graph.lineEdit.setText.assert_called_with("tag:saved")
+
+
 @pytest.mark.parametrize("interrupted", [False, True])
 def test_pending_graph_refresh_rebuilds_all_notes(graph_runtime, monkeypatch, interrupted):
     context = graph_runtime
@@ -497,6 +650,7 @@ def test_pending_graph_refresh_rebuilds_all_notes(graph_runtime, monkeypatch, in
 
     monkeypatch.setattr(context.module, "QueryOp", queue_query)
     first, second = SimpleNamespace(id=1), SimpleNamespace(id=2)
+    graph._applied_filters = graph._read_filters()
     graph.refreshGlobalGraph(first)
     graph.refreshGlobalGraph(second)
     if interrupted:
@@ -572,6 +726,7 @@ def test_global_graph_refresh_does_not_retain_transport_lists(graph_runtime, mon
             self.success(self.op(object()))
 
     monkeypatch.setattr(graph_runtime.module, "QueryOp", Query)
+    graph._applied_filters = graph._read_filters()
     graph.refreshGlobalGraph()
 
     script = graph.web.eval.call_args.args[0]

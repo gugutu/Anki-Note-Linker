@@ -5,6 +5,7 @@ import type {
   Ticker,
 } from "pixi.js";
 import type { Simulation } from "d3-force";
+import settingsIcon from "lucide-static/icons/settings.svg";
 import { browserModifier } from "../shared/navigation";
 
 import { CenterAnimation, ZoomAnimation } from "./animations";
@@ -279,6 +280,16 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
 
   private initializePixi(): void {
     document.body.appendChild(this.app.canvas);
+    if (ankiContext !== "GLOBAL_GRAPH") {
+      const button = document.createElement("button");
+      button.id = "local-graph-settings";
+      button.type = "button";
+      button.title = getTr("Local Graph Settings");
+      button.setAttribute("aria-label", button.title);
+      button.style.setProperty("--settings-icon", `url(${JSON.stringify(settingsIcon)})`);
+      button.addEventListener("click", () => pycmd("AnkiNoteLinker-openLocalSettings"));
+      document.body.appendChild(button);
+    }
     this.app.canvas.addEventListener("mousedown", (event) => {
       if (event.button === 1) event.preventDefault();
     });

@@ -5,7 +5,7 @@ import os
 import weakref
 
 from anki.notes import NoteId
-from aqt import QHBoxLayout, QKeySequence, QSplitter, Qt, QVBoxLayout, QWidget
+from aqt import QHBoxLayout, QKeySequence, QSplitter, Qt, QVBoxLayout, QWidget, mw
 from aqt.editor import Editor, EditorMode
 from aqt.webview import AnkiWebView
 
@@ -187,8 +187,23 @@ class EditorPanelsMixin:
             graph_page is not None and not graph_page.isHidden(),
         )
 
+    def refreshLocalGraphs(self):
+        for editor in tuple(self.editors):
+            if editor in self.editors and self._isPanelsShow(editor)[1]:
+                self.refreshPage(editor, adaptScale=False, target="graphPage", reason="settings", center_global=False)
+        reviewer = mw.reviewer
+        if mw.state == "review" and getattr(reviewer, "showGraphPage", False):
+            self.refreshReviewerPanel(reviewer.card, waitingForShowAnswer=reviewer.state != "answer", graph_only=True)
+
     def refreshPage(
-        self, editor: Editor, resetCenter: bool = False, adaptScale: bool = True, target="all", reason: str = ""
+        self,
+        editor: Editor,
+        resetCenter: bool = False,
+        adaptScale: bool = True,
+        target="all",
+        reason: str = "",
+        *,
+        center_global=True,
     ):
         note = self.getEditorNote(editor)
         if note is None or editor.addMode:
@@ -262,7 +277,7 @@ class EditorPanelsMixin:
             append_local_tag_nodes(currentId, editor.localGraphTags, allJsNodes, allConnections)
             graph_page.eval(local_graph_script(allJsNodes, allConnections, resetCenter, adaptScale, config))
             try:
-                if state.globalGraph is not None:
+                if center_global and state.globalGraph is not None:
                     state.globalGraph.centerOnNote(currentId)
             except (AttributeError, RuntimeError) as error:
                 log("Unable to center the closing global graph window:", error)

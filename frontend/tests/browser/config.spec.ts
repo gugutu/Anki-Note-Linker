@@ -6,12 +6,13 @@ import { expect, test, type Page } from "@playwright/test";
 const projectRoot = resolve(import.meta.dirname, "../../..");
 const webRoot = resolve(projectRoot, "src/addon/web");
 
-async function loadConfigPage(page: Page, language: string, useTranslations = false): Promise<void> {
+async function loadConfigPage(page: Page, language: string, useTranslations = false, settings = "general"): Promise<void> {
   const html = await readFile(resolve(webRoot, "config.html"), "utf8");
   const defaults = JSON.parse(await readFile(resolve(webRoot, "../config.json"), "utf8")) as Record<string, unknown>;
   await page.setContent(html);
   await page.addScriptTag({
     content: `
+      document.documentElement.dataset.settings = ${JSON.stringify(settings)};
       var isMac = true;
       var ankiLanguage = ${JSON.stringify(language)};
       var defaultConfig = ${JSON.stringify(defaults)};
@@ -44,15 +45,13 @@ async function loadConfigPage(page: Page, language: string, useTranslations = fa
 test("config toggles zoom controls symmetrically and submits validated values", async ({ page }) => {
   await loadConfigPage(page, "en");
 
-  await page.locator("#advancedGraphZoomSummary").click();
+  await expect(page.locator("#graphZoom-normalZoomSpeed")).toBeVisible();
   await expect(page.locator("#graphZoom-normalZoomSpeed")).toBeEnabled();
   await expect(page.locator("#graphZoom-smoothZoomSpeed")).toBeDisabled();
 
   await page.locator("#enableSmoothGraphZoom").check();
   await expect(page.locator("#graphZoom-normalZoomSpeed")).toBeDisabled();
   await expect(page.locator("#graphZoom-smoothZoomSpeed")).toBeEnabled();
-  await expect(page.locator("#showTagsInLocalGraph")).not.toBeChecked();
-  await page.locator("#showTagsInLocalGraph").check();
   await expect(page.locator("#hideNoteLinkIdsInBrowser")).toBeChecked();
   await page.locator("#hideNoteLinkIdsInBrowser").uncheck();
 
@@ -61,9 +60,7 @@ test("config toggles zoom controls symmetrically and submits validated values", 
   expect(command).toMatch(/^AnkiNoteLinker-config-ok/);
   expect(JSON.parse(command?.slice("AnkiNoteLinker-config-ok".length) ?? "{}")).toMatchObject({
     enableSmoothGraphZoom: true,
-    showTagsInLocalGraph: true,
     hideNoteLinkIdsInBrowser: false,
-    "globalGraph-defaultShowSuspended": false,
     noteFieldsDisplayedInTheNoteSummary: ["Front"],
   });
 });
@@ -72,13 +69,16 @@ test("config translates advanced graph settings and dynamic controls into Chines
   await loadConfigPage(page, "zh-CN", true);
 
   await expect(page.locator("#advancedGraphZoomSummary")).toHaveText("高级关系图缩放设置（共用）");
-  await expect(page.locator("label.showTagsInLocalGraph")).toHaveText("在局部关系图中显示当前笔记的标签节点:");
   await expect(page.locator("label.hideNoteLinkIdsInBrowser")).toHaveText("隐藏浏览器列表中的笔记链接 ID:");
   await expect(page.locator("label.graphZoom-zoomInLimit")).toHaveText("放大限制:");
   await expect(page.locator("label.graphZoom-normalZoomSpeed")).toHaveText("普通缩放速度:");
   await expect(page.locator("#noteFieldsDisplayedInTheNoteSummary button")).toHaveAttribute("title", "移除字段");
-  await page.locator("#advancedGraphZoomSummary").click();
+  await expect(page.locator("#graphZoom-normalZoomSpeed")).toBeVisible();
 
+  const shortcutsHelp = page.locator("#mac-shortcuts-help");
+  await expect(shortcutsHelp).toHaveAccessibleName("查看说明");
+  await expect(shortcutsHelp).toHaveText("");
+  expect(await shortcutsHelp.evaluate((el) => getComputedStyle(el, "::before").maskImage)).toContain("data:image/svg");
   const helpMessages: string[] = [];
   page.on("dialog", async (dialog) => {
     helpMessages.push(dialog.message());
@@ -100,33 +100,68 @@ test("config translates advanced graph settings and dynamic controls into Chines
   ]);
 });
 
-test("local and global graph colors are independently configurable in collapsed sections", async ({ page }) => {
+test("general settings open dedicated graph settings without overwriting them", async ({ page }) => {
   await loadConfigPage(page, "zh-CN", true);
+  await page.setViewportSize({ width: 530, height: 550 });
   const graph = page.getByRole("region", { name: "关系图", exact: true });
-  const localSettings = graph.getByRole("region", { name: "局部关系图设置" });
-  const globalSettings = graph.getByRole("region", { name: "全局关系图设置" });
-  await expect(localSettings.locator("#showTagsInLocalGraph")).toBeVisible();
+  await expect(page.locator("#localSettings, #globalSettings")).toHaveCount(0);
+  const local = await graph.locator("#openLocalSettings").boundingBox();
+  const global = await graph.locator("#openGlobalSettings").boundingBox();
+  if (!local || !global) throw new Error("Missing graph settings buttons");
+  expect(local.y).toBe(global.y);
+  expect(local.width).toBeCloseTo(global.width, 0);
+  expect(global.x + global.width).toBeLessThanOrEqual(530);
+  await graph.getByRole("button", { name: "局部关系图设置" }).click();
+  expect(await page.evaluate(() => window.commands?.at(-1))).toBe("AnkiNoteLinker-openLocalSettings");
+  await graph.getByRole("button", { name: "全局关系图设置" }).click();
+  expect(await page.evaluate(() => window.commands?.at(-1))).toBe("AnkiNoteLinker-openGraphSettings");
+  await page.locator("#button-ok").click();
+  expect(await page.evaluate(() => window.commands?.at(-1))).not.toMatch(/localGraph-|globalGraph-|showTagsInLocalGraph/);
+});
+
+test("local settings save panel options and colors independently", async ({ page }) => {
+  await loadConfigPage(page, "zh-CN", true, "local");
+  await expect(page.locator("label.showTagsInLocalGraph")).toHaveText("在局部关系图中显示当前笔记的标签节点:");
+  await page.locator("#showTagsInLocalGraph").check();
+  const localSettings = page.getByRole("region", { name: "局部关系图设置" });
   await expect(localSettings.locator("#showGraphPageAutomatically")).toBeVisible();
   await expect(localSettings.locator("#showGraphPageInReviewerAutomatically")).toBeVisible();
-  await expect(globalSettings.locator("#globalGraph-defaultShowSuspended")).toBeVisible();
-  await expect(graph.locator("#advancedGraphZoomSummary")).toBeVisible();
+  await expect(page.locator("#advancedGraphZoomSummary")).toHaveCount(0);
   const local = localSettings.locator("#localGraphColorsSummary");
-  const global = globalSettings.locator("#globalGraphColorsSummary");
   await expect(local).toHaveText("颜色设置");
-  await expect(global).toHaveText("颜色设置");
-  await expect(page.locator("#localGraph-tagNodeColor")).toBeHidden();
+  await expect(page.locator("#localGraph-tagNodeColor")).toBeVisible();
   await expect(page.locator("#globalGraph-tagNodeColor")).toBeHidden();
-  await local.click();
   await expect(page.locator("#localGraph-tagNodeColor")).toHaveValue("#7fc784");
   await page.locator("#localGraph-tagNodeColor").fill("#aabbcc");
   await page.locator("#localGraph-backgroundColor").fill("#ffffff");
-  await global.click();
-  await page.locator("#globalGraph-tagNodeColor").fill("#112233");
   await page.locator("#button-ok").click();
   const command = await page.evaluate(() => window.commands?.at(-1));
   expect(JSON.parse(command?.slice("AnkiNoteLinker-config-ok".length) ?? "{}")).toMatchObject({
+    showTagsInLocalGraph: true,
     "localGraph-tagNodeColor": [170, 187, 204],
     "localGraph-backgroundColor": [255, 255, 255],
+  });
+  expect(command).not.toContain("globalGraph-");
+});
+
+test("global settings restore and save only global options", async ({ page }) => {
+  await loadConfigPage(page, "zh-CN", true, "global");
+  await expect(page.locator("#advancedGraphZoomSummary")).toHaveCount(0);
+  await expect(page.locator("#globalGraph-defaultShowSuspended")).toBeVisible();
+  const remember = page.getByRole("checkbox", { name: /记住上次/ });
+  await expect(remember).not.toBeChecked();
+  await remember.check();
+  await page.locator("#button-restoreDefaults").click();
+  await expect(remember).not.toBeChecked();
+  await remember.check();
+  await expect(page.locator("#globalGraph-tagNodeColor")).toBeVisible();
+  await page.locator("#globalGraph-tagNodeColor").fill("#112233");
+  await page.getByRole("button", { name: "保存" }).click();
+  const command = await page.evaluate(() => window.commands?.at(-1));
+  const values = JSON.parse(command?.slice("AnkiNoteLinker-config-ok".length) ?? "{}") as Record<string, unknown>;
+  expect(Object.keys(values).every((key) => key.startsWith("globalGraph-"))).toBe(true);
+  expect(values).toMatchObject({
+    "globalGraph-rememberSearch": true,
     "globalGraph-tagNodeColor": [17, 34, 51],
     "globalGraph-backgroundColor": [16, 16, 32],
   });

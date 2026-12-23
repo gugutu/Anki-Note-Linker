@@ -67,6 +67,7 @@ def default_config(is_mac: bool) -> Dict[str, Any]:
         "enableSmoothGraphZoom": False,
         "noteFieldsDisplayedInTheNoteSummary": [],
         "globalGraph-defaultSearchText": "deck:current",
+        "globalGraph-rememberSearch": False,
         "globalGraph-defaultHighlightFilter": "is:due",
         "globalGraph-defaultShowSingleNode": False,
         "globalGraph-defaultShowTags": False,

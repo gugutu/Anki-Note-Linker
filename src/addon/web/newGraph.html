@@ -25,6 +25,42 @@ Author Wang Rui <https://github.com/gugutu>
         /*Default text color*/
     }
 
+    #local-graph-settings {
+        position: fixed;
+        top: 8px;
+        right: 8px;
+        z-index: 2;
+        box-sizing: border-box;
+        min-width: 0;
+        min-height: 0;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 1px solid rgba(255, 255, 255, .35);
+        border-radius: 5px;
+        background: rgba(24, 24, 26, .8);
+        box-shadow: none;
+        opacity: .62;
+        cursor: pointer;
+    }
+
+    #local-graph-settings::before {
+        content: "";
+        width: 14px;
+        height: 14px;
+        background: white;
+        -webkit-mask: var(--settings-icon) center / contain no-repeat;
+        mask: var(--settings-icon) center / contain no-repeat;
+    }
+
+    #local-graph-settings:hover,
+    #local-graph-settings:focus-visible {
+        opacity: 1;
+    }
+
     .circleText {
         font-family: Arial, sans-serif;
         word-break: break-word;

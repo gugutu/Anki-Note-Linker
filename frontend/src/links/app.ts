@@ -1,5 +1,6 @@
 import type { GraphNode } from "../graph/types";
 import { requireElement } from "../shared/dom";
+import { browserModifier } from "../shared/navigation";
 import { htmlToPlainText } from "./content";
 
 const backLinks = requireElement("backLinks", HTMLDivElement);
@@ -100,11 +101,16 @@ function createButton(node: GraphNode, container: HTMLElement, isBackLink: boole
       event.preventDefault();
       return;
     }
-    openNode(node.id);
+    if (browserModifier(event)) {
+      event.preventDefault();
+      pycmd(`AnkiNoteLinker-openNoteInBrowser${String(node.id)}`);
+    } else {
+      openNode(node.id);
+    }
   });
   outer.addEventListener("dblclick", (event) => {
     event.preventDefault();
-    openNode(node.id);
+    if (!browserModifier(event)) openNode(node.id);
   });
   outer.addEventListener("contextmenu", (event) => {
     if (hasSelection()) {

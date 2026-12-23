@@ -5,6 +5,7 @@ import type {
   Ticker,
 } from "pixi.js";
 import type { Simulation } from "d3-force";
+import { browserModifier } from "../shared/navigation";
 
 import { CenterAnimation, ZoomAnimation } from "./animations";
 import { applyGraphBackground, currentNodeColors, DEFAULT_BACKGROUND, normalizeRgbColor, type LocalNodeColors } from "./appearance";
@@ -37,6 +38,7 @@ const MIN_LINKS_PER_NODE_FOR_INDEX_REUSE = 8;
 
 interface NodePointerGesture {
   button: 0 | 2;
+  browse: boolean;
   dragGapX: number;
   dragGapY: number;
   dragging: boolean;
@@ -277,6 +279,9 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
 
   private initializePixi(): void {
     document.body.appendChild(this.app.canvas);
+    this.app.canvas.addEventListener("mousedown", (event) => {
+      if (event.button === 1) event.preventDefault();
+    });
     this.app.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.app.stage.x = window.innerWidth / 2;
     this.app.stage.y = window.innerHeight / 2;
@@ -286,7 +291,7 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
 
     window.addEventListener("resize", () => this.resize());
     this.app.stage.on("pointerdown", (event: FederatedPointerEvent) => {
-      if (event.target !== this.app.stage) {
+      if (event.target !== this.app.stage || event.button === 1) {
         return;
       }
       this.stageDragGapX = this.app.stage.x - event.x;
@@ -335,7 +340,13 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
   }
 
   private startNodeGesture(node: GraphNode, circle: Graphics, event: FederatedPointerEvent): void {
-    if ((event.button !== 0 && event.button !== 2) || this.nodeGesture !== null) {
+    if (this.nodeGesture !== null) return;
+    // Anki intercepts middle-button release on Linux, so never start a drag here.
+    if (event.button === 1) {
+      this.openNode(node, true);
+      return;
+    }
+    if (event.button !== 0 && event.button !== 2) {
       return;
     }
     this.draggingCanvas = false;
@@ -345,6 +356,7 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
     node.fy = circle.y;
     this.nodeGesture = {
       button: event.button,
+      browse: event.button === 0 && browserModifier(event),
       dragGapX: circle.x - this.transform.toCanvasX(event.x),
       dragGapY: circle.y - this.transform.toCanvasY(event.y),
       dragging: false,
@@ -376,15 +388,15 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
     }
   }
 
-  private openNode(node: GraphNode): void {
+  private openNode(node: GraphNode, browse: boolean): void {
     if (node.type === "tag") {
       pycmd(`AnkiNoteLinker-tagSearch${String(node.id)}`);
       return;
     }
-    if (node.type === "me") {
+    if (node.type === "me" && !browse) {
       return;
     }
-    const command = ankiContext === "BROWSER"
+    const command = browse || ankiContext === "BROWSER"
       ? "AnkiNoteLinker-openNoteInBrowser"
       : ankiContext === "EDIT_CURRENT"
         ? "AnkiNoteLinker-setNoteToEditor"
@@ -405,7 +417,7 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
         if (gesture.button === 2) {
           this.openNodeContextAction(gesture.node);
         } else {
-          this.openNode(gesture.node);
+          this.openNode(gesture.node, gesture.browse);
         }
       }
     }

@@ -27,6 +27,7 @@ async function initializeNewGraph(
   await page.addScriptTag({
     content: `
       var ankiContext = ${JSON.stringify(context)};
+      var isMac = false;
       var enableImagePreview = true;
       var enableSmoothGraphZoom = ${String(smoothZoom)};
       var graphZoomConfig = {};
@@ -517,6 +518,27 @@ test("dense and sparse refresh paths keep correct degrees and reset old counts",
   }
   expect(errors).toEqual([]);
 });
+
+for (const context of ["GLOBAL_GRAPH", "EDIT_CURRENT", "REVIEWER"]) {
+  test(`${context} opens notes in the browser without changing drag behavior`, async ({ page }) => {
+    await initializeNewGraph(page, false, false, context);
+    const { x, y } = await loadSingleNode(page);
+    await page.mouse.click(x, y, { button: "middle" });
+    await page.keyboard.down("Control");
+    await page.mouse.click(x, y);
+    await page.keyboard.up("Control");
+    await page.evaluate(() => { Reflect.set(window, "isMac", true); });
+    await page.keyboard.down("Meta");
+    await page.mouse.click(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 25, y, { steps: 5 });
+    await page.mouse.up();
+    await page.keyboard.up("Meta");
+    expect(await page.evaluate(() => window.commands)).toEqual(
+      Array<string>(3).fill("AnkiNoteLinker-openNoteInBrowser123"),
+    );
+  });
+}
 
 for (const interaction of [
   { button: "left", command: `AnkiNoteLinker-openNoteInPreviewer${String(testNodeId)}` },

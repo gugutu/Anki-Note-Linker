@@ -85,13 +85,15 @@ Open current note in new window by using the right-click menu or the default sho
 
 `Right click link` to open the corresponding note in a new editor window
 
-`Middle click link` to open the corresponding note in the browser (unsupported in graph panel)
+`Middle-click` or `Ctrl+click` (`Command+click` on macOS) a link or note node to open the note in the Anki browser.
 
 ### In the reviewer / previewer / global graph:
 
 `Left click link` to open the corresponding note in a previewer window
 
 `Right click link` to open the corresponding note in an editor window
+
+`Middle-click` or `Ctrl+click` (`Command+click` on macOS) a link or note node to open the note in the Anki browser.
 
 To include the current note's tags as connected nodes in the editor and reviewer graphs, enable `Show current note's tags in local graphs` in the add-on configuration. Click a tag node to search for that tag in the browser.
 

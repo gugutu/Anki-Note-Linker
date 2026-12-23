@@ -29,7 +29,7 @@ def runtime(monkeypatch):
         "anki.cards": {"Card": object},
         "anki.notes": {"Note": object, "NoteId": int},
         "anki.errors": {"NotFoundError": NotFoundError},
-        "aqt": {"mw": mw, "gui_hooks": SimpleNamespace(editor_did_paste=Mock())},
+        "aqt": {"mw": mw, "dialogs": Mock(), "gui_hooks": SimpleNamespace(editor_did_paste=Mock())},
         "aqt.browser": {"Browser": Browser},
         "aqt.browser.previewer": {"BrowserPreviewer": object},
         "aqt.editor": {"Editor": Editor, "EditorWebView": object},
@@ -80,6 +80,45 @@ def new_editor(note_id=1234567890123, hidden=False):
         set_note=Mock(),
         addMode=False,
     )
+
+
+@pytest.mark.parametrize("platform, modifier", [("darwin", "metaKey"), ("linux", "ctrlKey"), ("win32", "ctrlKey")])
+def test_card_link_navigation(runtime, monkeypatch, platform, modifier):
+    monkeypatch.setattr(sys, "platform", platform)
+    html = runtime.controller.convertLink("[<b>Title</b>|nid1234567890123]", None, "reviewQuestion")
+    assert f"if(event.{modifier})" in html
+    assert "event.button===1" in html
+    assert "AnkiNoteLinker-openNoteInBrowser1234567890123" in html
+    assert "AnkiNoteLinker-openNoteInPreviewer1234567890123" in html
+    assert "AnkiNoteLinker-openNoteInNewEditor1234567890123" in html
+    assert "<b>Title</b></a>" in html
+
+
+@pytest.mark.parametrize("visible", [True, False])
+def test_browser_navigation_preserves_filters_when_a_sibling_card_is_visible(runtime, visible):
+    browser = sys.modules["aqt"].dialogs.open.return_value
+    browser.form.tableView.model.return_value.get_card_row.side_effect = [None, 0 if visible else None]
+    browser.table.has_current.return_value = True
+    runtime.mw.col.get_note.return_value.card_ids.return_value = [11, 22]
+    runtime.controller.openNoteInBrowser(None, 1234567890123)
+    browser.table.select_single_card.assert_not_called()
+    browser.editor.call_after_note_saved.call_args.args[0]()
+    if visible:
+        browser.search_for.assert_not_called()
+        browser.table.select_single_card.assert_called_once_with(22)
+    else:
+        browser.search_for.assert_called_once_with("nid:1234567890123")
+        browser.table.select_single_card.assert_called_once_with(11)
+
+
+def test_browser_navigation_handles_older_api_and_notes_without_cards(runtime):
+    browser = sys.modules["aqt"].dialogs.open.return_value
+    browser.editor = SimpleNamespace()
+    browser.form = None
+    runtime.mw.col.get_note.return_value = SimpleNamespace(cards=lambda: [])
+    runtime.controller.openNoteInBrowser(None, 1234567890123)
+    browser.search_for.assert_called_once_with("nid:1234567890123")
+    browser.table.select_single_card.assert_not_called()
 
 
 def test_browser_table_actions_require_single_selection(runtime):

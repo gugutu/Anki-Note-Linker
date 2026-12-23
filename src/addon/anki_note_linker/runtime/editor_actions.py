@@ -3,10 +3,12 @@
 import importlib
 import json
 import re
+import sys
 import uuid
 
 import aqt
 from anki.cards import Card
+from anki.errors import NotFoundError
 from anki.notes import NoteId
 from aqt import QAction, QApplication, QKeySequence, QMenu, QShortcut, gui_hooks, mw, qconnect
 from aqt.browser import Browser
@@ -87,13 +89,22 @@ class EditorActionsMixin:
 
     def convertLink(self, text: str, card: Card, kind: str):
         """Convert note links to HTML hyperlinks, set add-on active flag"""
-        return "<script>window.AnkiNoteLinkerIsActive = true</script>" + NOTE_LINK_PATTERN.sub(
-            lambda match: f'<a class="noteLink" href="javascript:pycmd(`AnkiNoteLinker-openNoteInPreviewer`+`{match.group(2)}`)" '
-            f'oncontextmenu="event.preventDefault();pycmd(`AnkiNoteLinker-openNoteInNewEditor`+`{match.group(2)}`)">'
-            + match.group(1).replace("\\[", "[")
-            + "</a>",
-            text,
-        )
+        modifier = "metaKey" if sys.platform == "darwin" else "ctrlKey"
+
+        def render(match):
+            title = match.group(1).replace("\\[", "[")
+            nid = match.group(2)
+            browse = f"event.preventDefault();pycmd('AnkiNoteLinker-openNoteInBrowser{nid}')"
+            return (
+                f'<a class="noteLink" href="javascript:pycmd(\'AnkiNoteLinker-openNoteInPreviewer{nid}\')" '
+                f'onclick="if(event.{modifier}){{{browse}}}" '
+                f'onmousedown="if(event.button===1){{{browse}}}" '
+                'onauxclick="if(event.button===1)event.preventDefault()" '
+                f"oncontextmenu=\"event.preventDefault();pycmd('AnkiNoteLinker-openNoteInNewEditor{nid}')\">"
+                f"{title}</a>"
+            )
+
+        return "<script>window.AnkiNoteLinkerIsActive = true</script>" + NOTE_LINK_PATTERN.sub(render, text)
 
     def _getEditorFromContext(self, context):
         if isinstance(context, Browser):
@@ -163,15 +174,39 @@ class EditorActionsMixin:
     def openNoteInBrowser(self, context, nid=None):
         if nid is None:
             nid = self._getNoteIDFromContext(context)
-        if nid is not None:
-            browser: Browser = aqt.dialogs.open("Browser", aqt.mw)
-            browser.activateWindow()
+        if nid is None:
+            return
+        browser: Browser = aqt.dialogs.open("Browser", aqt.mw)
+        browser.activateWindow()
 
-            card = aqt.mw.col.get_note(NoteId(nid)).cards()[0]
-            browser.table.select_single_card(card.id)
-            if not browser.table.has_current():
-                browser.search_for('"deck:' + aqt.mw.col.decks.get(card.did)["name"] + '"')
-                browser.table.select_single_card(card.id)
+        def select_target():
+            if aqt.mw.col is None:
+                return
+            try:
+                note = aqt.mw.col.get_note(NoteId(nid))
+            except NotFoundError:
+                tooltip(getTr("The corresponding note does not exist"))
+                return
+            card_ids = note.card_ids() if hasattr(note, "card_ids") else [card.id for card in note.cards()]
+            table = browser.table
+            # Anki maps card IDs to the correct row in both cards and notes mode.
+            view = getattr(getattr(browser, "form", None), "tableView", None)
+            row_for_card = getattr(view.model(), "get_card_row", None) if view is not None else None
+            for card_id in card_ids:
+                if row_for_card is not None and row_for_card(card_id) is None:
+                    continue
+                table.select_single_card(card_id)
+                if table.has_current():
+                    return
+            browser.search_for(f"nid:{nid}")
+            if card_ids:
+                table.select_single_card(card_ids[0])
+
+        save = getattr(browser.editor, "call_after_note_saved", None)
+        if save is not None:
+            save(select_target)
+        else:
+            select_target()
 
     def _editorSelection(self, editor: Editor, action: str, selectedText):
         if selectedText is not None:

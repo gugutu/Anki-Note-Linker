@@ -4,7 +4,7 @@ import json
 
 import anki
 
-from .configuration import config, getGraphZoomConfig
+from .configuration import config, getGraphZoomConfig, is_mac
 from .state import getWebFileLink, links_html, newGraph_html
 
 
@@ -15,6 +15,7 @@ def _script(file_name: str) -> str:
 def _language_and_context(context: str) -> str:
     return (
         f"<script>const ankiContext = {json.dumps(context)};</script>"
+        f"<script>const isMac = {json.dumps(is_mac)};</script>"
         f"<script>const ankiLanguage = {json.dumps(anki.lang.current_lang)};</script>" + _script("js/translation.js")
     )
 

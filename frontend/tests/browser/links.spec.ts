@@ -12,6 +12,7 @@ test("links panel renders summaries and sends typed bridge commands", async ({ p
   await page.addScriptTag({
     content: `
       var ankiContext = "BROWSER";
+      var isMac = false;
       window.commands = [];
       function getTr(message) { return message; }
       function pycmd(command) { window.commands.push(command); }
@@ -35,4 +36,23 @@ test("links panel renders summaries and sends typed bridge commands", async ({ p
   await expect.poll(() => page.evaluate(() => window.commands?.at(-1))).toBe(
     "AnkiNoteLinker-openNoteInBrowser2345678901234",
   );
+  await page.evaluate(() => {
+    Reflect.set(window, "ankiContext", "REVIEWER");
+    window.commands = [];
+  });
+  const link = page.locator(".backLink-button");
+  await link.click();
+  await link.click({ button: "middle" });
+  // macOS turns a physical Control-click into a context menu even in a simulated Windows panel.
+  await link.dispatchEvent("click", { ctrlKey: true });
+  await page.evaluate(() => { Reflect.set(window, "isMac", true); });
+  await link.click({ modifiers: ["Meta"] });
+  await link.click({ button: "right" });
+  expect(await page.evaluate(() => window.commands)).toEqual([
+    "AnkiNoteLinker-openNoteInPreviewer1234567890123",
+    "AnkiNoteLinker-openNoteInBrowser1234567890123",
+    "AnkiNoteLinker-openNoteInBrowser1234567890123",
+    "AnkiNoteLinker-openNoteInBrowser1234567890123",
+    "AnkiNoteLinker-openNoteInNewEditor1234567890123",
+  ]);
 });

@@ -95,6 +95,16 @@ Open current note in new window by using the right-click menu or the default sho
 
 `Middle-click` or `Ctrl+click` (`Command+click` on macOS) a link or note node to open the note in the Anki browser.
 
+The Anki browser table hides link IDs by default without changing your notes. To show the IDs again, turn off `Hide note link IDs in browser table` in the add-on configuration.
+
+### Hover previews
+
+To preview a linked note without leaving the current card, enable `Preview linked answers on hover in review and preview windows` in the add-on configuration. This option is off by default.
+
+Hover over a link on a card in the reviewer or previewer. The toolbar lets you switch between the note's cards or open the note in the editor, previewer, or browser. Clear `Back side only` to see the front first. The preview remembers this choice.
+
+### Local relationship graphs
+
 To include the current note's tags as connected nodes in the editor and reviewer graphs, enable `Show current note's tags in local graphs` in the add-on configuration. Click a tag node to search for that tag in the browser.
 
 Click the gear in the upper-right corner of a local graph or open `Local Graph Settings` in the add-on configuration to customize panel visibility, tags, link titles, and colors.
@@ -105,7 +115,9 @@ Entrance: `Menu -> Anki Note Linker -> Global Relationship Graph`
 
 Open `Settings` in the graph toolbar or `Global Graph Settings` in the add-on configuration. Changes apply when saved. Enable `Remember the last search and filters` to reopen the graph with your last successful search instead of the defaults. This is off by default.
 
-Notes whose cards are all suspended are hidden by default. Use `Display suspended notes` in the graph toolbar to include them.
+Notes whose cards are all suspended are hidden by default. Check `Display suspended notes` in the graph toolbar and click `Search` to include them.
+
+Local and global graphs have separate color settings. To display link titles on connecting lines, enable `Show link titles on local graph edges` or `Show link titles on global graph edges` in the corresponding settings. Both options are off by default. Image previews and zoom settings are shared.
 
 For better graph performance, try a video driver other than `Software` in Anki preferences.
 
@@ -120,7 +132,7 @@ If there is no response when using the shortcut key, it may be due to a shortcut
 
 This add-on automatically renders note links as corresponding content on the desktop version of Anki. Without the add-on, the links will not be rendered properly, affecting use on mobile devices. However, you can still regain some functionality.
 
-> **AnkiDroid:** The new study screen does not yet support opening linked notes with this script. For now, disable "New study screen" in AnkiDroid's settings and use the old study screen. Support is being added in [AnkiDroid PR #22022](https://github.com/ankidroid/Anki-Android/pull/22022); once completed and released, the script should work in a future version.
+> **AnkiDroid:** If tapping a link doesn't open the browser on the new study screen, try switching to the old study screen if your version still offers it.
 
 If you have already generated note links and need to use them without the add-on, you can follow the steps below to get links working:
 
@@ -180,6 +192,8 @@ The following projects were used in this project:
 - [d3](https://github.com/d3/d3)
 
 - [KaTeX](https://github.com/KaTeX/KaTeX)
+
+- [Lucide](https://lucide.dev/)
 
 The implementation of this add-on is inspired by the following add-ons:
 

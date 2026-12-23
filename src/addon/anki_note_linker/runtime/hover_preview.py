@@ -1,7 +1,6 @@
-"""Show a linked answer in Anki's native previewer without taking keyboard focus."""
+"""Show linked cards in Anki's native previewer without taking keyboard focus."""
 
 from pathlib import Path
-from typing import Optional
 
 from anki.errors import NotFoundError
 from anki.notes import NoteId
@@ -73,7 +72,26 @@ class HoverPreview(Previewer):
         y = pos.y() + 16
         if y + height > bounds.bottom() + 1:
             y = pos.y() - height - 16
-        self.setGeometry(max(bounds.left(), x), max(bounds.top(), y), width, height)
+        if isinstance(self.source, HoverPreview):
+            parent = self.source.frameGeometry()
+            right = parent.right() + 1
+            left = parent.left() - width
+            candidates = [
+                (right, parent.top()),
+                (left, parent.top()),
+                (parent.left(), parent.bottom() + 1),
+                (parent.left(), parent.top() - height),
+            ]
+            for cx, cy in candidates:
+                rect = QRectF(cx, cy, width, height)
+                if QRectF(bounds).contains(rect) and not any(
+                    rect.intersects(QRectF(view.frameGeometry())) for view in _previews if view is not self
+                ):
+                    x, y = cx, cy
+                    break
+        x = max(bounds.left(), min(x, bounds.right() + 1 - width))
+        y = max(bounds.top(), min(y, bounds.bottom() + 1 - height))
+        self.setGeometry(x, y, width, height)
         self.render_card()
         self.show()
 
@@ -151,6 +169,7 @@ class HoverPreview(Previewer):
         self._state = "answer" if self._show_both_sides else "question"
 
     def _set_back_only(self, checked: bool):
+        close_hover_preview(self)
         config["hoverPreviewBackOnly"] = checked
         mw.addonManager.writeConfig(__name__, config)
         self._restore_side()
@@ -166,6 +185,7 @@ class HoverPreview(Previewer):
             self.close()
             return
         card.autoplay = lambda: False
+        close_hover_preview(self)
         self._card = card
         self.index = index
         self._update_toolbar()
@@ -180,8 +200,16 @@ class HoverPreview(Previewer):
             return
 
     def close_if_outside(self):
-        if not self.frameGeometry().contains(QCursor.pos()):
-            self.close()
+        if self not in _previews:
+            return
+        pos = QCursor.pos()
+        # The pointer can cross several windows before a leave timer fires.
+        for index in reversed(range(len(_previews))):
+            if _previews[index].frameGeometry().contains(pos):
+                if index < _previews.index(self):
+                    _close_from(index + 1)
+                return
+        _close_from(0)
 
     def leaveEvent(self, event):
         super().leaveEvent(event)
@@ -191,43 +219,64 @@ class HoverPreview(Previewer):
         # Never overwrite the regular preview window's saved geometry.
         if not self._open:
             return
+        close_hover_preview(self)
         self.leave_timer.stop()
         if hasattr(self, "cancel_timer"):
             self.cancel_timer()
         self._on_close()
 
     def _clear_reference(self):
-        global _preview
-        if _preview is self:
-            _preview = None
+        if self in _previews:
+            _previews.remove(self)
+        if isinstance(self.source, HoverPreview) and self.source in _previews:
+            self.source.leave_timer.start(180)
 
 
-_preview: Optional[HoverPreview] = None
+# One active path, ordered from the first popup to the deepest linked card.
+_previews: list[HoverPreview] = []
+
+
+def _close_from(index):
+    for preview in reversed(_previews[index:]):
+        preview.close()
 
 
 def inject_hover_preview(web_content, context):
-    if not config.get("enableLinkHoverPreview") or isinstance(context, HoverPreview):
+    if not config.get("enableLinkHoverPreview"):
         return
     if isinstance(context, (Reviewer, Previewer)):
         web_content.head += f'<script src="{getWebFileLink("dist/hover-preview.js")}"></script>'
 
 
 def close_hover_preview(context=None, *, delayed=False):
-    if _preview is None or (context is not None and context is not _preview.source):
-        return
-    if delayed:
-        _preview.leave_timer.start(180)
-    else:
-        _preview.close()
+    for index, preview in enumerate(_previews):
+        if context is None or context is preview.source:
+            if delayed:
+                # Crossing a parent card to reach its adjacent popup takes longer.
+                preview.leave_timer.start(550 if index else 180)
+            else:
+                _close_from(index)
+            return
 
 
 def show_hover_preview(context, nid: int):
-    global _preview
-    if not config.get("enableLinkHoverPreview") or not mw.col or isinstance(context, HoverPreview):
+    if not config.get("enableLinkHoverPreview") or not mw.col:
         return
     if not isinstance(context, (Reviewer, Previewer)):
         return
-    close_hover_preview()
+    depth = 0
+    if isinstance(context, HoverPreview):
+        if context not in _previews:
+            return
+        depth = _previews.index(context) + 1
+    if depth < len(_previews):
+        child = _previews[depth]
+        if child.source is context and child.card().nid == nid:
+            child.leave_timer.stop()
+            return
+        _close_from(depth)
+    if any(preview.card().nid == nid for preview in _previews):
+        return
     try:
         note = mw.col.get_note(NoteId(nid))
         if hasattr(note, "card_ids"):
@@ -243,9 +292,12 @@ def show_hover_preview(context, nid: int):
         return
     # Only suppress autoplay on this freshly fetched card, not on the collection.
     card.autoplay = lambda: False
-    _preview = HoverPreview(context, card, ids)
+    preview = HoverPreview(context, card, ids)
+    _previews.append(preview)
     try:
-        _preview.open()
+        preview.open()
     except Exception:
-        close_hover_preview()
+        preview.close()
+        if preview in _previews:
+            _previews.remove(preview)
         raise

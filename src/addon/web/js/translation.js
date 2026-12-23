@@ -10,8 +10,8 @@ function getTr(s) {
             return '记住上次的搜索和筛选条件'
         case 'Save':
             return '保存'
-        case 'Preview linked answers on hover in review and preview windows':
-            return '在复习和预览界面悬停链接时显示目标卡片背面'
+        case 'Preview linked cards on hover in review and preview windows':
+            return '在复习和预览界面悬停链接时预览目标卡片'
         case 'Unable to display the graph. Try changing the video driver in Anki preferences and restarting Anki.':
             return '无法显示关系图。请尝试在 Anki 设置中切换显示驱动，然后重启 Anki。'
         case 'Back Links':

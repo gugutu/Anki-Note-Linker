@@ -325,7 +325,7 @@ function initializeTranslations(): void {
   const labels: Readonly<Record<string, string>> = {
     collapseClozeInLinksPage: "Collapse cloze in links panel",
     enableImagePreview: "Enable Image Previews",
-    enableLinkHoverPreview: "Preview linked answers on hover in review and preview windows",
+    enableLinkHoverPreview: "Preview linked cards on hover in review and preview windows",
     enableSmoothGraphZoom: "Enable Smooth Graph Zoom",
     hideNoteLinkIdsInBrowser: "Hide note link IDs in browser table",
     "globalGraph-backgroundColor": "Graph background color",

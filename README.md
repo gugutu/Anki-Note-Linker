@@ -99,9 +99,9 @@ The Anki browser table hides link IDs by default without changing your notes. To
 
 ### Hover previews
 
-To preview a linked note without leaving the current card, enable `Preview linked answers on hover in review and preview windows` in the add-on configuration. This option is off by default.
+To preview a linked note without leaving the current card, enable `Preview linked cards on hover in review and preview windows` in the add-on configuration. This option is off by default.
 
-Hover over a link on a card in the reviewer or previewer. The toolbar lets you switch between the note's cards or open the note in the editor, previewer, or browser. Clear `Back side only` to see the front first. The preview remembers this choice.
+Hover over a link on a card in the reviewer or previewer. The toolbar lets you switch between the note's cards or open the note in the editor, previewer, or browser. Clear `Back side only` to see the front first. The preview remembers this choice. Hover over another link inside the popup to open a nested preview.
 
 ### Local relationship graphs
 

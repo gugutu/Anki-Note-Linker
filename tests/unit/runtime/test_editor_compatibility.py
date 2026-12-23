@@ -155,8 +155,10 @@ def test_hover_preview_is_opt_in_and_uses_native_preview(runtime, review, monkey
     runtime.mw.col.get_note.assert_not_called()
     runtime.config["enableLinkHoverPreview"] = True
     hover.inject_hover_preview(content, runtime.Editor())
-    hover.inject_hover_preview(content, hover.HoverPreview.__new__(hover.HoverPreview))
     assert content.head == ""
+    nested = SimpleNamespace(head="")
+    hover.inject_hover_preview(nested, hover.HoverPreview.__new__(hover.HoverPreview))
+    assert "dist/hover-preview.js" in nested.head
     hover.inject_hover_preview(content, context)
     assert "dist/hover-preview.js" in content.head
     col = runtime.mw.col
@@ -167,7 +169,7 @@ def test_hover_preview_is_opt_in_and_uses_native_preview(runtime, review, monkey
     hover.show_hover_preview(context, 1234567890123)
     col.get_card.assert_called_once_with(8)
     assert not col.get_card.return_value.autoplay()
-    preview = hover._preview
+    preview = hover._previews[0]
     preview._open = True
     preview.open.assert_called_once()
     preview.leave_timer = Mock()
@@ -184,8 +186,58 @@ def test_hover_preview_is_opt_in_and_uses_native_preview(runtime, review, monkey
     preview.cancel_timer = Mock()
     preview._on_close = Mock(side_effect=preview._clear_reference)
     preview._on_finished(0)
-    assert hover._preview is None
+    assert not hover._previews
     preview.leave_timer.stop.assert_called_once()
+
+
+def test_nested_hover_keeps_ancestors_and_discards_stale_windows(runtime, monkeypatch):
+    hover = runtime.hover
+    runtime.config["enableLinkHoverPreview"] = True
+    runtime.mw.col.get_note.side_effect = lambda nid: SimpleNamespace(card_ids=lambda: [nid])
+    runtime.mw.col.get_card = lambda nid: SimpleNamespace(nid=nid)
+    closed = []
+
+    def initialize(self, source, card, ids):
+        self.source = source
+        self._card = card
+        self._open = True
+        self.leave_timer = Mock()
+        self.frameGeometry = Mock()
+        self.frameGeometry.return_value.contains.return_value = False
+        self.close = lambda: self._on_finished(0)
+
+        def cleanup():
+            closed.append(card.nid)
+            self._clear_reference()
+
+        self._on_close = cleanup
+
+    monkeypatch.setattr(hover.HoverPreview, "__init__", initialize)
+    monkeypatch.setattr(hover.HoverPreview, "open", Mock())
+    source = hover.Reviewer()
+    hover.show_hover_preview(source, 1)
+    first = hover._previews[0]
+    hover.show_hover_preview(first, 2)
+    second = hover._previews[1]
+    hover.show_hover_preview(second, 3)
+    third = hover._previews[2]
+    third.frameGeometry.return_value.contains.return_value = True
+    first.close_if_outside()
+    second.close_if_outside()
+    hover.show_hover_preview(third, 1)
+    assert hover._previews == [first, second, third]
+    assert runtime.mw.col.get_note.call_count == 3
+    third.frameGeometry.return_value.contains.return_value = False
+    second.frameGeometry.return_value.contains.return_value = True
+    third.close_if_outside()
+    assert hover._previews == [first, second]
+    hover.show_hover_preview(third, 4)
+    assert runtime.mw.col.get_note.call_count == 3
+    hover.show_hover_preview(first, 5)
+    assert [view.card().nid for view in hover._previews] == [1, 5]
+    hover.close_hover_preview()
+    assert closed == [3, 2, 5, 1]
+    assert not hover._previews
 
 
 def test_hover_toolbar_tracks_card_and_side(runtime):

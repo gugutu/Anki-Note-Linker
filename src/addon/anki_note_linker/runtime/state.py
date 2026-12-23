@@ -1,13 +1,15 @@
 """Shared runtime paths, graph value objects, and preview state."""
 
+import json
 from pathlib import Path
-from typing import Optional
+from typing import Any, Iterable, Mapping, Optional, Union
 
 import anki
 from anki.notes import NoteId
 from aqt import gui_hooks, mw
 from aqt.browser.previewer import BrowserPreviewer
 
+from ..config.schema import local_graph_colors
 from .lifecycle import remove_hook_safely
 
 
@@ -65,7 +67,7 @@ class NoteNode:
 class JsNoteNode:
     __slots__ = ("id", "mainField", "type", "linkTitle")
 
-    def __init__(self, nid: int, mainField: str, type: str, linkTitle: Optional[str] = None):
+    def __init__(self, nid: Union[int, str], mainField: str, type: str, linkTitle: Optional[str] = None):
         self.id = nid
         self.mainField = mainField
         self.type = type
@@ -73,6 +75,48 @@ class JsNoteNode:
 
     def to_dict(self):
         return {"id": self.id, "mainField": self.mainField, "type": self.type, "linkTitle": self.linkTitle}
+
+
+def append_local_tag_nodes(
+    note_id: NoteId, tags: Iterable[str], nodes: list[JsNoteNode], connections: list[Connection]
+) -> None:
+    """Add only the current note's tags to its local graph snapshot."""
+    for tag in dict.fromkeys(tags):
+        if tag:
+            nodes.append(JsNoteNode(tag, tag, "tag"))
+            connections.append(Connection(tag, note_id))
+
+
+def local_graph_script(
+    nodes: list[JsNoteNode],
+    connections: list[Connection],
+    reset_center: bool,
+    adapt_scale: bool,
+    config: Mapping[str, Any],
+) -> str:
+    """Serialize a local graph with its own palette for either renderer."""
+    colors = local_graph_colors(config)
+
+    def rgb(key: str) -> str:
+        return "rgb({},{},{})".format(*colors[key])
+
+    arguments = (
+        nodes,
+        connections,
+        reset_center,
+        adapt_scale,
+        None,
+        None,
+        rgb("localGraph-tagNodeColor"),
+        colors["localGraph-backgroundColor"],
+        "none",
+        {
+            "current": colors["localGraph-currentNodeColor"],
+            "forward": rgb("localGraph-forwardNodeColor"),
+            "backlink": rgb("localGraph-backlinkNodeColor"),
+        },
+    )
+    return "reloadPage(" + ",".join(json.dumps(value, default=lambda obj: obj.to_dict()) for value in arguments) + ")"
 
 
 class PreviewState:

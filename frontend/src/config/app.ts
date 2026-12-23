@@ -88,6 +88,7 @@ const checkboxKeys = [
   "showGraphPageAutomatically",
   "showLinksPageInReviewerAutomatically",
   "showGraphPageInReviewerAutomatically",
+  "showTagsInLocalGraph",
   "collapseClozeInLinksPage",
   "showForwardLinkTitleInLinksPage",
   "useHjpPreviewer",
@@ -114,6 +115,11 @@ const textKeys = [
 ] as const;
 
 const colorKeys = [
+  "localGraph-currentNodeColor",
+  "localGraph-forwardNodeColor",
+  "localGraph-backlinkNodeColor",
+  "localGraph-tagNodeColor",
+  "localGraph-backgroundColor",
   "globalGraph-nodeColor",
   "globalGraph-highlightedNodeColor",
   "globalGraph-tagNodeColor",
@@ -310,6 +316,11 @@ function initializeTranslations(): void {
     "globalGraph-nodeDegreeSizing": "Node size scaling by link count",
     "globalGraph-tagNodeColor": "Tag node color",
     linkMaxLines: "Max displayed lines per link in links panel",
+    "localGraph-currentNodeColor": "Current note color",
+    "localGraph-forwardNodeColor": "Forward link node color",
+    "localGraph-backlinkNodeColor": "Backlink node color",
+    "localGraph-tagNodeColor": "Tag node color",
+    "localGraph-backgroundColor": "Graph background color",
     location: "The position of links/graph panel relative to the editor",
     noteFieldsDisplayedInTheNoteSummary: "Note fields displayed in the note summary",
     positionRelativeToReviewer: "The position of links/graph panel relative to the reviewer",
@@ -324,6 +335,7 @@ function initializeTranslations(): void {
     showGraphPageInReviewerAutomatically: "Automatically show graph panel when entering reviewer",
     showLinksPageAutomatically: "Automatically show links panel when entering editor",
     showLinksPageInReviewerAutomatically: "Automatically show links panel when entering reviewer",
+    showTagsInLocalGraph: "Show current note's tags in local graphs",
     splitRatio: "Split ratio between editor and panels",
     splitRatioBetweenLinksPageAndGraphPage: "Split ratio between links panel and graph panel",
     splitRatioBetweenReviewerAndPanel: "Split ratio between reviewer and panel",
@@ -340,7 +352,9 @@ function initializeTranslations(): void {
   }
 
   const text: Readonly<Record<string, string>> = {
-    advancedGraphZoomSummary: "Advanced Graph Zoom Settings",
+    advancedGraphZoomSummary: "Advanced Graph Zoom Settings (Shared)",
+    localGraphColorsSummary: "Colors",
+    globalGraphColorsSummary: "Colors",
     "button-cancel": "Cancel",
     "button-ok": "OK",
     "button-restoreDefaults": "Restore Defaults",
@@ -352,7 +366,9 @@ function initializeTranslations(): void {
     "positionRelativeToReviewer-left": "left",
     "positionRelativeToReviewer-right": "right",
     "title-basic": "Basic",
-    "title-globalGraph": "Global Relationship Graph",
+    "title-relationshipGraph": "Relationship Graph",
+    "title-localGraph": "Local Graph Settings",
+    "title-globalGraph": "Global Graph Settings",
     "title-shortcuts": "Shortcut keys",
   };
   for (const [id, message] of Object.entries(text)) {

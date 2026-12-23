@@ -14,7 +14,7 @@ from . import state
 from .configuration import ConfigView, config
 from .i18n import getTr
 from .lifecycle import cleanup_webview
-from .state import Connection, JsNoteNode, NoteNode, log
+from .state import Connection, JsNoteNode, NoteNode, append_local_tag_nodes, local_graph_script, log
 from .web_pages import links_page, new_graph_page
 
 
@@ -140,13 +140,14 @@ class ReviewerMixin:
                         f"reloadPage([], [], waitingForShowAnswer = true, {json.dumps(config['showForwardLinkTitleInLinksPage'])})"
                     )
                 if graph_show and hasattr(mw.reviewer, "graphPage"):
-                    mw.reviewer.graphPage.eval("reloadPage([], [], false, false)")
+                    mw.reviewer.graphPage.eval(local_graph_script([], [], False, False, config))
                 return
 
-            currentNode = self.noteToNoteNode(card.note())
+            note = card.note()
+            currentNode = self.noteToNoteNode(note)
             showForwardLinkTitle = config["showForwardLinkTitleInLinksPage"]
             childLinkTitles = (
-                self.findChildLinkTitles(currentNode.id, " ".join(card.note().fields)) if showForwardLinkTitle else {}
+                self.findChildLinkTitles(currentNode.id, " ".join(note.fields)) if showForwardLinkTitle else {}
             )
             parentNodes: set[NoteNode] = set()
             parentNodeIds: set[NoteId] = set()
@@ -195,14 +196,9 @@ class ReviewerMixin:
                     for childId in parentNode.childIds:
                         if childId in allIds:
                             allConnections.append(Connection(parentNode.id, childId))
-                mw.reviewer.graphPage.eval(
-                    f"""reloadPage(
-                    {json.dumps(allJsNodes, default=lambda o: o.to_dict())},
-                    {json.dumps(allConnections, default=lambda o: o.to_dict())},
-                    {json.dumps(True)},
-                    {json.dumps(True)}
-                    )"""
-                )
+                if config["showTagsInLocalGraph"]:
+                    append_local_tag_nodes(currentNode.id, note.tags, allJsNodes, allConnections)
+                mw.reviewer.graphPage.eval(local_graph_script(allJsNodes, allConnections, True, True, config))
             try:
                 if state.globalGraph is not None:
                     state.globalGraph.centerOnNote(card.note().id)

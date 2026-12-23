@@ -47,17 +47,27 @@
         border-bottom: 1px solid rgba(128, 128, 128, 0.15);
     }
 
-    #content > div.title {
+    #content > div.title,
+    .graph-section > .title {
+        display: flex;
+        align-items: center;
         height: 50px;
         border-bottom: 2px solid rgba(128, 128, 128, 0.2);
-        margin-top: 10px;
+        margin: 10px 0 0;
+    }
+
+    .graph-subsection > h3 {
+        font-size: 1.15em;
+        font-weight: 600;
+        margin: 0;
+        padding: 18px 0 8px;
     }
 
     #content > div:last-child {
         border-bottom: none;
     }
 
-    #content > details {
+    .advanced-settings {
         border-bottom: 1px solid rgba(128, 128, 128, 0.15);
         padding: 4px 0;
     }
@@ -128,14 +138,8 @@
         <div><label class="showLinksPageAutomatically"></label>
             <input id="showLinksPageAutomatically" type="checkbox">
         </div>
-        <div><label class="showGraphPageAutomatically"></label>
-            <input id="showGraphPageAutomatically" type="checkbox">
-        </div>
         <div><label class="showLinksPageInReviewerAutomatically"></label>
             <input id="showLinksPageInReviewerAutomatically" type="checkbox">
-        </div>
-        <div><label class="showGraphPageInReviewerAutomatically"></label>
-            <input id="showGraphPageInReviewerAutomatically" type="checkbox">
         </div>
         <div><label class="collapseClozeInLinksPage"></label>
             <input id="collapseClozeInLinksPage" type="checkbox">
@@ -197,89 +201,127 @@
                 ➕
             </button>
         </div>
-        <details class="advanced-settings">
-            <summary id="advancedGraphZoomSummary">Advanced Graph Zoom Settings</summary>
-            <div class="setting-row"><label class="enableSmoothGraphZoom">Enable Smooth Graph Zoom</label>
-                <input id="enableSmoothGraphZoom" type="checkbox">
-                <button class="help-button" id="enableSmoothGraphZoom-help">?</button>
-            </div>
-            <div class="setting-row"><label class="graphZoom-zoomOutLimit">Zoom-out limit</label>
-                <input id="graphZoom-zoomOutLimit" type="number" min="0.001" max="1" step="0.001">
-                <button class="help-button" id="graphZoom-zoomOutLimit-help">?</button>
-            </div>
-            <div class="setting-row"><label class="graphZoom-zoomInLimit">Zoom-in limit</label>
-                <input id="graphZoom-zoomInLimit" type="number" min="1" max="100" step="1">
-                <button class="help-button" id="graphZoom-zoomInLimit-help">?</button>
-            </div>
-            <div class="setting-row"><label class="graphZoom-normalZoomSpeed">Normal zoom speed</label>
-                <input id="graphZoom-normalZoomSpeed" type="number" min="0.1" max="5" step="0.1">
-                <button class="help-button" id="graphZoom-normalZoomSpeed-help">?</button>
-            </div>
-            <div class="setting-row"><label class="graphZoom-smoothZoomSpeed">Smooth zoom speed</label>
-                <input id="graphZoom-smoothZoomSpeed" type="number" min="0.1" max="5" step="0.1">
-                <button class="help-button" id="graphZoom-smoothZoomSpeed-help">?</button>
-            </div>
-            <div class="setting-row"><label class="graphZoom-smoothStepLimit">Smooth zoom step limit</label>
-                <input id="graphZoom-smoothStepLimit" type="number" min="0.01" max="1" step="0.01">
-                <button class="help-button" id="graphZoom-smoothStepLimit-help">?</button>
-            </div>
-            <div class="setting-row"><label class="graphZoom-smoothResponseRange">Smooth zoom response range</label>
-                <input id="graphZoom-smoothResponseRange" type="number" min="0.05" max="2" step="0.05">
-                <button class="help-button" id="graphZoom-smoothResponseRange-help">?</button>
-            </div>
-            <div class="setting-row"><label class="graphZoom-smoothDurationMs">Smooth zoom duration (ms)</label>
-                <input id="graphZoom-smoothDurationMs" type="number" min="0" max="1000" step="10">
-                <button class="help-button" id="graphZoom-smoothDurationMs-help">?</button>
-            </div>
-            <div class="setting-row"><label class="graphZoom-autoFitZoomInLimit">Auto-fit zoom-in limit</label>
-                <input id="graphZoom-autoFitZoomInLimit" type="number" min="0.1" max="10" step="0.1">
-                <button class="help-button" id="graphZoom-autoFitZoomInLimit-help">?</button>
-            </div>
-        </details>
-        <div class="title" id="title-globalGraph">globalGraph</div>
-        <div><label class="globalGraph-defaultSearchText"></label>
-            <input id="globalGraph-defaultSearchText" type="text">
-        </div>
-        <div><label class="globalGraph-defaultHighlightFilter"></label>
-            <input id="globalGraph-defaultHighlightFilter" type="text">
-        </div>
-        <div><label class="globalGraph-defaultShowSingleNode"></label>
-            <input id="globalGraph-defaultShowSingleNode" type="checkbox">
-        </div>
-        <div><label class="globalGraph-defaultShowTags"></label>
-            <input id="globalGraph-defaultShowTags" type="checkbox">
-        </div>
-        <div><label class="globalGraph-defaultShowSuspended"></label>
-            <input id="globalGraph-defaultShowSuspended" type="checkbox">
-        </div>
-        <div style="height: auto; align-items: flex-start; padding: 4px 0;"><label class="globalGraph-nodeDegreeSizing" style="padding-top: 2px;"></label>
-            <div class="radio-group vertical" id="globalGraph-nodeDegreeSizing">
-                <label>
-                    <input id="globalGraph-nodeDegreeSizing-none-radio" type="radio" name="globalGraph-nodeDegreeSizing" value="none">
-                    <span id="globalGraph-nodeDegreeSizing-none">none</span>
-                </label>
-                <label>
-                    <input id="globalGraph-nodeDegreeSizing-out-radio" type="radio" name="globalGraph-nodeDegreeSizing" value="out">
-                    <span id="globalGraph-nodeDegreeSizing-out">out</span>
-                </label>
-                <label>
-                    <input id="globalGraph-nodeDegreeSizing-all-radio" type="radio" name="globalGraph-nodeDegreeSizing" value="all">
-                    <span id="globalGraph-nodeDegreeSizing-all">all</span>
-                </label>
-            </div>
-        </div>
-        <div><label class="globalGraph-nodeColor"></label>
-            <input id="globalGraph-nodeColor" type="color">
-        </div>
-        <div><label class="globalGraph-highlightedNodeColor"></label>
-            <input id="globalGraph-highlightedNodeColor" type="color">
-        </div>
-        <div><label class="globalGraph-tagNodeColor"></label>
-            <input id="globalGraph-tagNodeColor" type="color">
-        </div>
-        <div><label class="globalGraph-backgroundColor"></label>
-            <input id="globalGraph-backgroundColor" type="color">
-        </div>
+        <section class="graph-section" aria-labelledby="title-relationshipGraph">
+            <h2 class="title" id="title-relationshipGraph">Relationship Graph</h2>
+            <section class="graph-subsection" aria-labelledby="title-localGraph">
+                <h3 id="title-localGraph">Local Graph Settings</h3>
+                <div class="setting-row"><label class="showGraphPageAutomatically" for="showGraphPageAutomatically"></label>
+                    <input id="showGraphPageAutomatically" type="checkbox">
+                </div>
+                <div class="setting-row"><label class="showGraphPageInReviewerAutomatically" for="showGraphPageInReviewerAutomatically"></label>
+                    <input id="showGraphPageInReviewerAutomatically" type="checkbox">
+                </div>
+                <div class="setting-row"><label class="showTagsInLocalGraph" for="showTagsInLocalGraph"></label>
+                    <input id="showTagsInLocalGraph" type="checkbox">
+                </div>
+                <details class="advanced-settings">
+                    <summary id="localGraphColorsSummary">Colors</summary>
+                    <div class="setting-row"><label class="localGraph-currentNodeColor" for="localGraph-currentNodeColor"></label>
+                        <input id="localGraph-currentNodeColor" type="color">
+                    </div>
+                    <div class="setting-row"><label class="localGraph-forwardNodeColor" for="localGraph-forwardNodeColor"></label>
+                        <input id="localGraph-forwardNodeColor" type="color">
+                    </div>
+                    <div class="setting-row"><label class="localGraph-backlinkNodeColor" for="localGraph-backlinkNodeColor"></label>
+                        <input id="localGraph-backlinkNodeColor" type="color">
+                    </div>
+                    <div class="setting-row"><label class="localGraph-tagNodeColor" for="localGraph-tagNodeColor"></label>
+                        <input id="localGraph-tagNodeColor" type="color">
+                    </div>
+                    <div class="setting-row"><label class="localGraph-backgroundColor" for="localGraph-backgroundColor"></label>
+                        <input id="localGraph-backgroundColor" type="color">
+                    </div>
+                </details>
+            </section>
+            <section class="graph-subsection" aria-labelledby="title-globalGraph">
+                <h3 id="title-globalGraph">Global Graph Settings</h3>
+                <div class="setting-row"><label class="globalGraph-defaultSearchText"></label>
+                    <input id="globalGraph-defaultSearchText" type="text">
+                </div>
+                <div class="setting-row"><label class="globalGraph-defaultHighlightFilter"></label>
+                    <input id="globalGraph-defaultHighlightFilter" type="text">
+                </div>
+                <div class="setting-row"><label class="globalGraph-defaultShowSingleNode"></label>
+                    <input id="globalGraph-defaultShowSingleNode" type="checkbox">
+                </div>
+                <div class="setting-row"><label class="globalGraph-defaultShowTags"></label>
+                    <input id="globalGraph-defaultShowTags" type="checkbox">
+                </div>
+                <div class="setting-row"><label class="globalGraph-defaultShowSuspended"></label>
+                    <input id="globalGraph-defaultShowSuspended" type="checkbox">
+                </div>
+                <div class="setting-row" style="height: auto; align-items: flex-start; padding: 4px 0;"><label class="globalGraph-nodeDegreeSizing" style="padding-top: 2px;"></label>
+                    <div class="radio-group vertical" id="globalGraph-nodeDegreeSizing">
+                        <label>
+                            <input id="globalGraph-nodeDegreeSizing-none-radio" type="radio" name="globalGraph-nodeDegreeSizing" value="none">
+                            <span id="globalGraph-nodeDegreeSizing-none">none</span>
+                        </label>
+                        <label>
+                            <input id="globalGraph-nodeDegreeSizing-out-radio" type="radio" name="globalGraph-nodeDegreeSizing" value="out">
+                            <span id="globalGraph-nodeDegreeSizing-out">out</span>
+                        </label>
+                        <label>
+                            <input id="globalGraph-nodeDegreeSizing-all-radio" type="radio" name="globalGraph-nodeDegreeSizing" value="all">
+                            <span id="globalGraph-nodeDegreeSizing-all">all</span>
+                        </label>
+                    </div>
+                </div>
+                <details class="advanced-settings">
+                    <summary id="globalGraphColorsSummary">Colors</summary>
+                    <div class="setting-row"><label class="globalGraph-nodeColor" for="globalGraph-nodeColor"></label>
+                        <input id="globalGraph-nodeColor" type="color">
+                    </div>
+                    <div class="setting-row"><label class="globalGraph-highlightedNodeColor" for="globalGraph-highlightedNodeColor"></label>
+                        <input id="globalGraph-highlightedNodeColor" type="color">
+                    </div>
+                    <div class="setting-row"><label class="globalGraph-tagNodeColor" for="globalGraph-tagNodeColor"></label>
+                        <input id="globalGraph-tagNodeColor" type="color">
+                    </div>
+                    <div class="setting-row"><label class="globalGraph-backgroundColor" for="globalGraph-backgroundColor"></label>
+                        <input id="globalGraph-backgroundColor" type="color">
+                    </div>
+                </details>
+            </section>
+            <details class="advanced-settings">
+                <summary id="advancedGraphZoomSummary">Advanced Graph Zoom Settings (Shared)</summary>
+                <div class="setting-row"><label class="enableSmoothGraphZoom">Enable Smooth Graph Zoom</label>
+                    <input id="enableSmoothGraphZoom" type="checkbox">
+                    <button class="help-button" id="enableSmoothGraphZoom-help">?</button>
+                </div>
+                <div class="setting-row"><label class="graphZoom-zoomOutLimit">Zoom-out limit</label>
+                    <input id="graphZoom-zoomOutLimit" type="number" min="0.001" max="1" step="0.001">
+                    <button class="help-button" id="graphZoom-zoomOutLimit-help">?</button>
+                </div>
+                <div class="setting-row"><label class="graphZoom-zoomInLimit">Zoom-in limit</label>
+                    <input id="graphZoom-zoomInLimit" type="number" min="1" max="100" step="1">
+                    <button class="help-button" id="graphZoom-zoomInLimit-help">?</button>
+                </div>
+                <div class="setting-row"><label class="graphZoom-normalZoomSpeed">Normal zoom speed</label>
+                    <input id="graphZoom-normalZoomSpeed" type="number" min="0.1" max="5" step="0.1">
+                    <button class="help-button" id="graphZoom-normalZoomSpeed-help">?</button>
+                </div>
+                <div class="setting-row"><label class="graphZoom-smoothZoomSpeed">Smooth zoom speed</label>
+                    <input id="graphZoom-smoothZoomSpeed" type="number" min="0.1" max="5" step="0.1">
+                    <button class="help-button" id="graphZoom-smoothZoomSpeed-help">?</button>
+                </div>
+                <div class="setting-row"><label class="graphZoom-smoothStepLimit">Smooth zoom step limit</label>
+                    <input id="graphZoom-smoothStepLimit" type="number" min="0.01" max="1" step="0.01">
+                    <button class="help-button" id="graphZoom-smoothStepLimit-help">?</button>
+                </div>
+                <div class="setting-row"><label class="graphZoom-smoothResponseRange">Smooth zoom response range</label>
+                    <input id="graphZoom-smoothResponseRange" type="number" min="0.05" max="2" step="0.05">
+                    <button class="help-button" id="graphZoom-smoothResponseRange-help">?</button>
+                </div>
+                <div class="setting-row"><label class="graphZoom-smoothDurationMs">Smooth zoom duration (ms)</label>
+                    <input id="graphZoom-smoothDurationMs" type="number" min="0" max="1000" step="10">
+                    <button class="help-button" id="graphZoom-smoothDurationMs-help">?</button>
+                </div>
+                <div class="setting-row"><label class="graphZoom-autoFitZoomInLimit">Auto-fit zoom-in limit</label>
+                    <input id="graphZoom-autoFitZoomInLimit" type="number" min="0.1" max="10" step="0.1">
+                    <button class="help-button" id="graphZoom-autoFitZoomInLimit-help">?</button>
+                </div>
+            </details>
+        </section>
         <div class="title">
             <span id="title-shortcuts">shortcuts</span>
             <button class="help-button" id="mac-shortcuts-help" style="display: none; margin-left: 10px;"

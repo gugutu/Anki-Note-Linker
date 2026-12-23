@@ -38,6 +38,7 @@ class AnkiNoteLinker(
         gui_hooks.editor_did_init_buttons.append(self.injectButton)
         gui_hooks.editor_did_load_note.append(self.onLoadNote)
         gui_hooks.editor_did_fire_typing_timer.append(self.onEditNote)
+        gui_hooks.editor_did_update_tags.append(self.onEditorTagsChanged)
         operation_did_execute = getattr(gui_hooks, "operation_did_execute", None)
         if operation_did_execute is not None:
             operation_did_execute.append(self.onOperationDidExecute)

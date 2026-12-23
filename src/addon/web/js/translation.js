@@ -18,6 +18,12 @@ function getTr(s) {
             return '基础'
         case 'Global Relationship Graph':
             return '全局关系图'
+        case 'Relationship Graph':
+            return '关系图'
+        case 'Local Graph Settings':
+            return '局部关系图设置'
+        case 'Global Graph Settings':
+            return '全局关系图设置'
         case 'Shortcut keys':
             return '快捷键'
         case 'left':
@@ -32,6 +38,8 @@ function getTr(s) {
             return '进入复习界面时自动显示链接面板'
         case 'Automatically show graph panel when entering reviewer':
             return '进入复习界面时自动显示关系图面板'
+        case "Show current note's tags in local graphs":
+            return '在局部关系图中显示当前笔记的标签节点'
         case 'Collapse cloze in links panel':
             return '折叠链接面板中的完形填空'
         case 'Show forward link title above note summary in links panel':
@@ -74,6 +82,14 @@ function getTr(s) {
             return '高亮节点颜色'
         case 'Tag node color':
             return '标签节点颜色'
+        case 'Current note color':
+            return '当前笔记节点颜色'
+        case 'Forward link node color':
+            return '正向链接节点颜色'
+        case 'Backlink node color':
+            return '反向链接节点颜色'
+        case 'Colors':
+            return '颜色设置'
         case 'Graph background color':
             return '图背景颜色'
         case 'Restore Defaults':
@@ -111,6 +127,8 @@ function getTr(s) {
             return '启用关系图平滑缩放'
         case 'Advanced Graph Zoom Settings':
             return '高级关系图缩放设置'
+        case 'Advanced Graph Zoom Settings (Shared)':
+            return '高级关系图缩放设置（共用）'
         case 'Zoom-out limit':
             return '缩小限制'
         case 'Zoom-in limit':

@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from anki_note_linker.config.schema import clamp_number, default_config, graph_zoom_config
+from anki_note_linker.config.schema import clamp_number, default_config, graph_zoom_config, local_graph_colors
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -44,3 +44,17 @@ def test_config_json_matches_non_platform_defaults() -> None:
     }
 
     assert packaged_defaults == canonical_defaults
+
+
+def test_local_graph_colors_are_independent_and_normalized() -> None:
+    colors = local_graph_colors(
+        {
+            "globalGraph-tagNodeColor": [1, 2, 3],
+            "localGraph-tagNodeColor": [4, 5, 6],
+            "localGraph-currentNodeColor": [300, -1, "bad"],
+            "localGraph-backgroundColor": [],
+        }
+    )
+    assert colors["localGraph-tagNodeColor"] == [4, 5, 6]
+    assert colors["localGraph-currentNodeColor"] == [255, 0, 251]
+    assert colors["localGraph-backgroundColor"] == [16, 16, 32]

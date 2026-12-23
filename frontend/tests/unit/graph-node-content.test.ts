@@ -4,6 +4,14 @@ import { prepareNodeContent } from "../../src/graph/node-content";
 import type { GraphNode } from "../../src/graph/types";
 
 describe("graph node content", () => {
+  it("treats tag names as literal text instead of note HTML", () => {
+    const tag = "topic::<img>&lt;";
+    const node: GraphNode = { id: tag, mainField: tag, type: "tag" };
+    prepareNodeContent(node, true, "http://127.0.0.1/", "Invalid note");
+    expect(node.renderText).toBe(tag);
+    expect(node.imageSrc).toBeUndefined();
+  });
+
   it("clears a stale image when the replacement field is plain text", () => {
     const node: GraphNode = {
       id: 1,

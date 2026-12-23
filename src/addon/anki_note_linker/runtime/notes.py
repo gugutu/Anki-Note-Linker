@@ -16,6 +16,20 @@ from .state import NoteNode
 
 
 class NoteServiceMixin:
+    def onEditorTagsChanged(self, note: Note):
+        """Refresh legacy editor graphs when their tags are edited before saving."""
+        if not config.get("showTagsInLocalGraph", False) or not note.id:
+            return
+        tags = tuple(note.tags)
+        for editor in tuple(self.editors):
+            if (
+                editor in self.editors
+                and getattr(editor, "note", None) is note
+                and getattr(editor, "localGraphTags", ()) != tags
+                and self._isPanelsShow(editor)[1]
+            ):
+                self.refreshPage(editor, adaptScale=False, target="graphPage", reason="tags changed")
+
     def onLoadNote(self, editor: Editor):
         if editor.addMode:
             return

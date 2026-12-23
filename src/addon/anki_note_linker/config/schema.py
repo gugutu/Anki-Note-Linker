@@ -26,6 +26,14 @@ GRAPH_ZOOM_SETTINGS = {
     "graphZoom-autoFitZoomInLimit": NumberSetting("autoFitMaxScale", 1.4, 0.1, 10.0),
 }
 
+LOCAL_GRAPH_COLOR_DEFAULTS = {
+    "localGraph-currentNodeColor": [28, 143, 251],
+    "localGraph-forwardNodeColor": [226, 153, 2],
+    "localGraph-backlinkNodeColor": [236, 61, 57],
+    "localGraph-tagNodeColor": [127, 199, 132],
+    "localGraph-backgroundColor": [16, 16, 32],
+}
+
 
 def default_config(is_mac: bool) -> Dict[str, Any]:
     modifier_shortcuts = {
@@ -41,6 +49,7 @@ def default_config(is_mac: bool) -> Dict[str, Any]:
         "showGraphPageAutomatically": True,
         "showLinksPageInReviewerAutomatically": True,
         "showGraphPageInReviewerAutomatically": False,
+        "showTagsInLocalGraph": False,
         "splitRatio": "2:1",
         "splitRatioBetweenReviewerAndPanel": "4:1",
         "splitRatioBetweenLinksPageAndGraphPage": "1:1",
@@ -65,6 +74,7 @@ def default_config(is_mac: bool) -> Dict[str, Any]:
         "globalGraph-backgroundColor": [16, 16, 32],
     }
     defaults.update({key: setting.default for key, setting in GRAPH_ZOOM_SETTINGS.items()})
+    defaults.update(deepcopy(LOCAL_GRAPH_COLOR_DEFAULTS))
     defaults.update(modifier_shortcuts)
     return defaults
 
@@ -75,6 +85,17 @@ def clamp_number(value: Any, fallback: float, minimum: float, maximum: float) ->
     except (TypeError, ValueError):
         number = fallback
     return min(maximum, max(minimum, number))
+
+
+def local_graph_colors(config: Mapping[str, Any]) -> Dict[str, list[int]]:
+    """Normalize local colors independently of the existing global palette."""
+    result = {}
+    for key, default in LOCAL_GRAPH_COLOR_DEFAULTS.items():
+        value = config.get(key)
+        if not isinstance(value, (tuple, list)) or len(value) != 3:
+            value = default
+        result[key] = [round(clamp_number(channel, fallback, 0, 255)) for channel, fallback in zip(value, default)]
+    return result
 
 
 def graph_zoom_config(config: Mapping[str, Any]) -> Dict[str, float]:

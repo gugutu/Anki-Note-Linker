@@ -19,7 +19,9 @@ from .state import (
     JsNoteNode,
     NoteNode,
     addon_path,
+    append_local_tag_nodes,
     getWebFileLink,
+    local_graph_script,
     log,
 )
 from .web_pages import legacy_graph_page, links_page, new_graph_page
@@ -282,14 +284,9 @@ class EditorPanelsMixin:
             )
         graph_page = getattr(editor, "graphPage", None)
         if target != "linksPage" and panelShows[1] and graph_page is not None:
-            graph_page.eval(
-                f"""reloadPage(
-                {json.dumps(allJsNodes, default=lambda o: o.to_dict())},
-                {json.dumps(allConnections, default=lambda o: o.to_dict())},
-                {json.dumps(resetCenter)},
-                {json.dumps(adaptScale)}
-                )"""
-            )
+            editor.localGraphTags = tuple(note.tags) if config["showTagsInLocalGraph"] else ()
+            append_local_tag_nodes(currentId, editor.localGraphTags, allJsNodes, allConnections)
+            graph_page.eval(local_graph_script(allJsNodes, allConnections, resetCenter, adaptScale, config))
             try:
                 if state.globalGraph is not None:
                     state.globalGraph.centerOnNote(currentId)

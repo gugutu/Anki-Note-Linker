@@ -322,6 +322,79 @@ def test_editor_refresh_skips_graph_if_links_page_callback_closes_editor(graph_r
     assert panels._isPanelsShow(editor) == (False, False)
 
 
+def graph_payload(page):
+    return json.loads("[" + page.eval.call_args.args[0].split("reloadPage(", 1)[1].rsplit(")", 1)[0] + "]")
+
+
+@pytest.mark.parametrize("panel", ["editor", "reviewer"])
+def test_local_graph_tags_are_optional_and_replaced_on_refresh(graph_runtime, panel):
+    context = graph_runtime
+    note = SimpleNamespace(id=1, fields=["Summary"], tags=["topic::nested", "1234567890123", "topic::nested", ""])
+    linked_note = context.values.NoteNode(2, [], {1}, "Linked note")
+    controller = context.editor_panels if panel == "editor" else context.reviewer_module.ReviewerMixin()
+    controller.noteToNoteNode = Mock(return_value=context.values.NoteNode(1, [2], set(), "Summary"))
+    controller.idToNoteNode = Mock(return_value=linked_note)
+    if panel == "editor":
+        owner = SimpleNamespace(addMode=False, linksPage=Mock(), graphPage=Mock())
+        owner.linksPage.isHidden.return_value = False
+        owner.graphPage.isHidden.return_value = False
+        controller.getEditorNote = Mock(return_value=note)
+    else:
+        owner = context.reviewer
+        owner.showLinksPage = owner.showGraphPage = True
+        owner.linksPage, owner.graphPage = Mock(), Mock()
+        owner.card = SimpleNamespace(note=lambda: note)
+
+    def refresh():
+        if panel == "editor":
+            controller.refreshPage(owner)
+        else:
+            controller.refreshReviewerPanel(owner.card)
+
+    refresh()
+    nodes, edges, *_ = graph_payload(owner.graphPage)
+    assert {node["id"] for node in nodes} == {1, 2}
+    assert edges == [{"source": 1, "target": 2}]
+
+    context.config["showTagsInLocalGraph"] = True
+    context.config["localGraph-tagNodeColor"] = [10, 20, 30]
+    context.config["localGraph-backgroundColor"] = [230, 240, 250]
+    context.config["localGraph-currentNodeColor"] = [15, 25, 35]
+    context.config["globalGraph-tagNodeColor"] = [100, 200, 50]
+    refresh()
+    nodes, edges, *_ = graph_payload(owner.graphPage)
+    assert graph_payload(owner.graphPage)[6:] == [
+        "rgb(10,20,30)",
+        [230, 240, 250],
+        "none",
+        {"current": [15, 25, 35], "forward": "rgb(226,153,2)", "backlink": "rgb(236,61,57)"},
+    ]
+    tags = [node for node in nodes if node["type"] == "tag"]
+    assert [node["mainField"] for node in tags] == ["topic::nested", "1234567890123"]
+    assert {node["id"] for node in nodes} == {1, 2, "topic::nested", "1234567890123"}
+    assert edges == [
+        {"source": 1, "target": 2},
+        {"source": "topic::nested", "target": 1},
+        {"source": "1234567890123", "target": 1},
+    ]
+    assert graph_payload(owner.linksPage)[0] == []
+    assert [node["id"] for node in graph_payload(owner.linksPage)[1]] == [2]
+
+    note.tags = ["replacement"]
+    refresh()
+    nodes, edges, *_ = graph_payload(owner.graphPage)
+    assert {node["id"] for node in nodes} == {1, 2, "replacement"}
+    assert edges[-1] == {"source": "replacement", "target": 1}
+    if panel == "reviewer":
+        controller.refreshReviewerPanel(owner.card, waitingForShowAnswer=True)
+        assert graph_payload(owner.graphPage)[:2] == [[], []]
+        assert graph_payload(owner.graphPage)[7] == [230, 240, 250]
+
+    context.config["showTagsInLocalGraph"] = False
+    refresh()
+    assert {node["id"] for node in graph_payload(owner.graphPage)[0]} == {1, 2}
+
+
 def test_repeated_tagged_note_updates_do_not_accumulate_edges(graph_runtime):
     graph = graph_runtime.graph
     note = SimpleNamespace(id=1, fields=["Summary"], tags=["same-tag", "same-tag"])

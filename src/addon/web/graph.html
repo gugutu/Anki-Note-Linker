@@ -33,6 +33,11 @@
     let normalNodeColor = "rgb(57, 125, 237)"
     let highlightNodeColor = "rgb(244, 165, 0)"
     let tagNodeColor = "rgb(127, 199, 132)"
+    let currentNodeColor = "rgba(28, 145, 255, 0.92)"
+    let currentNodeRingColor = "rgb(31, 115, 205)"
+    let forwardNodeColor = "rgba(244, 165, 0, 0.92)"
+    let backlinkNodeColor = "rgba(255, 65, 60, 0.92)"
+    let labelColor = "#fff"
     const zoomConfigSource = typeof graphZoomConfig === 'object' && graphZoomConfig !== null ? graphZoomConfig : {}
     const normalizedZoomConfig = window.AnkiNoteLinkerGraph.normalizeZoomConfig(zoomConfigSource)
     const minZoomScale = normalizedZoomConfig.minScale
@@ -72,14 +77,14 @@
                     ctx.fillStyle = tagNodeColor
                     break;
                 case 'me':
-                    ctx.fillStyle = "rgb(31, 115, 205)"
+                    ctx.fillStyle = currentNodeRingColor
                     break;
                 case 'parent child':
                 case 'parent':
-                    ctx.fillStyle = "rgba(255, 65, 60, 0.92)"
+                    ctx.fillStyle = backlinkNodeColor
                     break;
                 case 'child':
-                    ctx.fillStyle = "rgba(244, 165, 0, 0.92)"
+                    ctx.fillStyle = forwardNodeColor
                     break;
                 default:
                     node.color
@@ -90,19 +95,19 @@
             if (node.type === 'me') {
                 ctx.beginPath()
                 ctx.arc(node.x, node.y, radius * 0.6, 0, 2 * Math.PI)
-                ctx.fillStyle = "rgba(28, 145, 255, 0.92)"
+                ctx.fillStyle = currentNodeColor
                 ctx.fill()
             } else if (node.type === 'parent child') {
                 ctx.beginPath()
                 ctx.arc(node.x, node.y, radius * 0.7, 0, 2 * Math.PI)
-                ctx.fillStyle = "rgba(244, 165, 0, 0.92)"
+                ctx.fillStyle = forwardNodeColor
                 ctx.fill()
             }
 
             if (globalScale > 1) {
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillStyle = node.color;
+                ctx.fillStyle = labelColor;
                 drawTextWithLineBreaks(ctx, label, node.x, node.y + radius * 1.5, radius * 4, 4, 5)
             }
         })
@@ -196,11 +201,22 @@
 
     const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-    async function reloadPage(nodes, connections, resetCenter, adaptScale = false, normalColor = null, highlightColor = null, tagColor = null, graphBgColor = null) {
+    async function reloadPage(nodes, connections, resetCenter, adaptScale = false, normalColor = null, highlightColor = null, tagColor = null, graphBgColor = null, degreeSizing = "none", localColors = null) {
         while (!init || window.innerHeight === 0 || window.innerWidth === 0) await delay(20)
-        normalNodeColor = normalColor
-        highlightNodeColor = highlightColor
-        tagNodeColor = tagColor
+        normalNodeColor = normalColor ?? "rgb(57, 125, 237)"
+        highlightNodeColor = highlightColor ?? "rgb(244, 165, 0)"
+        tagNodeColor = tagColor ?? "rgb(127, 199, 132)"
+        if (localColors) {
+            const colors = window.AnkiNoteLinkerGraph.currentNodeColors(localColors.current)
+            currentNodeColor = colors.current
+            currentNodeRingColor = colors.currentRing
+            forwardNodeColor = localColors.forward
+            backlinkNodeColor = localColors.backlink
+        }
+        const background = window.AnkiNoteLinkerGraph.normalizeRgbColor(graphBgColor)
+        labelColor = window.AnkiNoteLinkerGraph.contrastingTextColor(background)
+        graph.backgroundColor(`rgb(${background.join(', ')})`)
+        graph.linkColor(() => labelColor === '#000' ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.2)')
         let oldNodes = graph.graphData().nodes
         let oldNodeMap = new Map(oldNodes.map(it => [it.id, it]))
 
@@ -227,6 +243,11 @@
             window.AnkiNoteLinkerGraph.preserveNodePosition(node, oldNode)
             node.isPlainText = false
             node.imageSrc = null
+            if (node.type === 'tag') {
+                node.mainField = String(node.id)
+                node.isPlainText = true
+                continue
+            }
             // Process images and text
             if (node.mainField && (node.mainField.includes('<') || node.mainField.includes('&lt;'))) {
                 node.mainField = processNoteContent(node, node.mainField)

@@ -10,6 +10,11 @@ def test_fills_missing_defaults_without_overwriting_existing_values() -> None:
     assert migrated["linkMaxLines"] == 12
     assert migrated["custom-key"] == "kept"
     assert migrated["shortcuts-copyNoteID"] == "Ctrl+Alt+C"
+    assert migrated["showTagsInLocalGraph"] is False
+
+
+def test_preserves_enabled_local_graph_tags() -> None:
+    assert migrate_config({"showTagsInLocalGraph": True}, default_config(False))["showTagsInLocalGraph"] is True
 
 
 def test_migrates_historical_nested_configuration() -> None:

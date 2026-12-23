@@ -7,7 +7,7 @@ import type {
 import type { Simulation } from "d3-force";
 
 import { CenterAnimation, ZoomAnimation } from "./animations";
-import { applyGraphBackground, DEFAULT_BACKGROUND, normalizeRgbColor } from "./appearance";
+import { applyGraphBackground, currentNodeColors, DEFAULT_BACKGROUND, normalizeRgbColor, type LocalNodeColors } from "./appearance";
 import { preserveNodePosition } from "./content";
 import {
   linkDistance,
@@ -57,6 +57,7 @@ export interface NewGraphBrowserApi {
     tagColor?: string | null,
     backgroundColor?: number[] | null,
     degreeSizing?: string,
+    localColors?: LocalNodeColors,
   ): Promise<void>;
 }
 
@@ -141,6 +142,7 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
     tagColor: string | null = null,
     backgroundColor: number[] | null = DEFAULT_BACKGROUND,
     degreeSizing = "none",
+    localColors?: LocalNodeColors,
   ): Promise<void> {
     if (!await this.initialization) {
       return;
@@ -153,6 +155,12 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
     this.releaseNodeGesture();
     applyGraphBackground(this.app, normalizeRgbColor(backgroundColor));
     this.nodeColors = {
+      ...DEFAULT_NODE_COLORS,
+      ...(localColors === undefined ? {} : {
+        ...currentNodeColors(localColors.current),
+        forward: localColors.forward,
+        backlink: localColors.backlink,
+      }),
       highlight: highlightColor ?? DEFAULT_NODE_COLORS.highlight,
       normal: normalColor ?? DEFAULT_NODE_COLORS.normal,
       tag: tagColor ?? DEFAULT_NODE_COLORS.tag,
@@ -324,7 +332,7 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
     this.removeLabel();
     this.label = createNodeLabel(node);
     document.body.appendChild(this.label);
-    renderGraphMath(this.label);
+    if (node.type !== "tag") renderGraphMath(this.label);
   }
 
   private hideNodeLabel(): void {

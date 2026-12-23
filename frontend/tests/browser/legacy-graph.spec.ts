@@ -27,13 +27,20 @@ test("legacy graph still initializes and refreshes with the compact D3 bundle", 
   await page.evaluate(async () => {
     const reload = Reflect.get(window, "reloadPage") as unknown as typeof window.AnkiNoteLinkerNewGraph.reloadPage;
     await reload(
-      [{ id: 1, mainField: "First", type: "normal" }, { id: 2, mainField: "Second", type: "normal" }],
-      [{ source: 1, target: 2 }],
+      [
+        { id: 1, mainField: "First", type: "me" },
+        { id: 2, mainField: "Second", type: "child" },
+        { id: "tag::<b>", mainField: "tag::<b>", type: "tag" },
+      ],
+      [{ source: 1, target: 2 }, { source: "tag::<b>", target: 1 }],
       true,
+      false, null, null, "#123456", [240, 240, 240], "none",
+      { current: [28, 143, 251], forward: "#ff0000", backlink: "#0000ff" },
     );
   });
   expect(await page.evaluate(() => Object.keys(d3).sort())).toEqual([
     "forceCollide", "forceLink", "forceManyBody", "forceSimulation", "forceX", "forceY",
   ]);
+  await expect(page.locator("#graph canvas")).toHaveCSS("background-color", "rgb(240, 240, 240)");
   expect(errors).toEqual([]);
 });

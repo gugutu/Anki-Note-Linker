@@ -17,13 +17,13 @@ declare global {
 const projectRoot = resolve(import.meta.dirname, "../../..");
 const testNodeId = 123;
 
-async function initializeNewGraph(page: Page, inspectRenderer = false, smoothZoom = false): Promise<void> {
+async function initializeNewGraph(page: Page, inspectRenderer = false, smoothZoom = false, context = "GLOBAL_GRAPH"): Promise<void> {
   const webRoot = resolve(projectRoot, "src/addon/web");
   const html = await readFile(resolve(webRoot, "newGraph.html"), "utf8");
   await page.setContent(html);
   await page.addScriptTag({
     content: `
-      var ankiContext = "GLOBAL_GRAPH";
+      var ankiContext = ${JSON.stringify(context)};
       var enableImagePreview = true;
       var enableSmoothGraphZoom = ${String(smoothZoom)};
       var graphZoomConfig = {};
@@ -104,6 +104,72 @@ test("new graph initializes with WebGL and renders supplied nodes", async ({ pag
     return canvas === null ? 0 : canvas.width / canvas.clientWidth;
   })).toBe(1.5);
   expect(errors).toEqual([]);
+});
+
+test("reviewer graph renders and searches tags, then removes them when the note changes", async ({ page }) => {
+  await initializeNewGraph(page, true, false, "REVIEWER");
+  const tag = "topic::nested";
+  await page.evaluate(async (tagName) => {
+    await window.AnkiNoteLinkerNewGraph.reloadPage(
+      [
+        { id: 1, mainField: "Current note", type: "me", fx: 0, fy: 0 },
+        { id: tagName, mainField: tagName, type: "tag", fx: 100, fy: 0 },
+      ],
+      [{ source: tagName, target: 1 }],
+      true,
+      false,
+    );
+  }, tag);
+  await expect(page.locator(".circleText")).toHaveCount(2);
+  await expect(page.locator(".circleText").filter({ hasText: tag })).toBeVisible();
+  const point = await page.evaluate(() => {
+    const circle = window.graphTestApp?.stage.children.at(-1);
+    if (circle === undefined) throw new Error("Tag node was not rendered.");
+    const position = circle.toGlobal({ x: 0, y: 0 });
+    return { x: position.x, y: position.y };
+  });
+  await page.mouse.move(point.x, point.y);
+  await expect(page.locator(".label")).toHaveText(tag);
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(() => page.evaluate(() => window.commands)).toEqual([`AnkiNoteLinker-tagSearch${tag}`]);
+  await page.evaluate(async () => {
+    await window.AnkiNoteLinkerNewGraph.reloadPage(
+      [{ id: 2, mainField: "Next note", type: "me", fx: 0, fy: 0 }], [], true, false,
+    );
+  });
+  await expect(page.locator(".circleText")).toHaveCount(1);
+  await expect(page.locator(".circleText")).toHaveText("Next note");
+});
+
+test("local graph applies independent node colors and background", async ({ page }) => {
+  await initializeNewGraph(page, true, false, "REVIEWER");
+  const colors = await page.evaluate(async () => {
+    await window.AnkiNoteLinkerNewGraph.reloadPage(
+      [
+        { id: 1, mainField: "Current", type: "me" },
+        { id: 2, mainField: "Forward", type: "child" },
+        { id: 3, mainField: "Backlink", type: "parent" },
+        { id: 4, mainField: "Both", type: "parent child" },
+        { id: "tag", mainField: "tag", type: "tag" },
+      ], [], true, false, null, null, "#00ff00", [255, 255, 255], "none",
+      { current: [100, 150, 200], forward: "#ff0000", backlink: "#0000ff" },
+    );
+    return window.graphTestApp?.stage.children.map((circle) => (
+      circle instanceof PIXI.Graphics
+        ? circle.context.instructions.flatMap((instruction) => instruction.action === "fill" ? [instruction.data.style.color] : [])
+        : []
+    ));
+  });
+  expect(colors).toEqual([[0x5078a0, 0x6496c8], [0xff0000], [0x0000ff], [0x0000ff, 0xff0000], [0x00ff00]]);
+  await expect(page.locator("html")).toHaveCSS("--circleText-color", "#000");
+  await expect.poll(() => page.evaluate(() => {
+    const app = window.graphTestApp;
+    if (app === undefined) return [];
+    app.render();
+    const sample = document.createElement("canvas");
+    sample.getContext("2d")?.drawImage(app.canvas, 0, 0);
+    return Array.from(sample.getContext("2d")?.getImageData(0, 0, 1, 1).data ?? []);
+  })).toEqual([255, 255, 255, 255]);
 });
 
 test("graph refreshes release old GPU contexts and keep the replacement graph usable", async ({ page }) => {

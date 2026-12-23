@@ -4,6 +4,7 @@ from typing import Any
 
 import aqt
 from anki import notetypes_pb2
+from anki.collection import SearchNode
 from anki.notes import NoteId
 from aqt import mw
 from aqt.browser import Browser
@@ -92,7 +93,7 @@ class BridgeMixin:
                 return handled
             browser: Browser = aqt.dialogs.open("Browser", aqt.mw)
             browser.activateWindow()
-            browser.search_for("tag:" + tag)
+            browser.search_for(aqt.mw.col.build_search_string(SearchNode(tag=tag)))
             return True, None
 
         if command.action is BridgeAction.SWITCH_TO_LEGACY_RENDERER:

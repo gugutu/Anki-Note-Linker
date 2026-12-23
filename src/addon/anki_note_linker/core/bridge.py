@@ -38,6 +38,13 @@ class BridgeCommand:
 
     @property
     def note_id(self) -> Optional[int]:
+        if self.action not in (
+            BridgeAction.SET_NOTE_TO_EDITOR,
+            BridgeAction.OPEN_NOTE_IN_BROWSER,
+            BridgeAction.OPEN_NOTE_IN_EDITOR,
+            BridgeAction.OPEN_NOTE_IN_PREVIEWER,
+        ):
+            return None
         if self.payload is None or not self.payload.isdigit() or len(self.payload) != 13:
             return None
         return int(self.payload)

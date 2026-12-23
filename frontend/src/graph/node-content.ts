@@ -8,6 +8,10 @@ export function prepareNodeContent(
   invalidNoteText: string,
 ): void {
   delete node.imageSrc;
+  if (node.type === "tag") {
+    node.renderText = String(node.id);
+    return;
+  }
   if (node.mainField === null) {
     node.renderText = invalidNoteText;
     node.type = "invalid";

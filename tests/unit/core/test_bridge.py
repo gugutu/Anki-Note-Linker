@@ -45,6 +45,8 @@ def test_exposes_note_id_only_for_note_commands() -> None:
 
     assert note_command is not None and note_command.note_id == 1234567890123
     assert new_note_command is not None and new_note_command.note_id is None
+    tag_command = parse_bridge_command("AnkiNoteLinker-tagSearch1234567890123")
+    assert tag_command is not None and tag_command.note_id is None
 
 
 @pytest.mark.parametrize("action", list(EditorAction))

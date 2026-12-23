@@ -93,6 +93,10 @@ Open current note in new window by using the right-click menu or the default sho
 
 `Right click link` to open the corresponding note in an editor window
 
+To include the current note's tags as connected nodes in the editor and reviewer graphs, enable `Show current note's tags in local graphs` in the add-on configuration. Click a tag node to search for that tag in the browser.
+
+You can customize node and background colors separately for local and global graphs under the `Relationship Graph` settings.
+
 ### Global relationship graph
 
 Entrance: `Menu -> Anki Note Linker -> Global Relationship Graph`

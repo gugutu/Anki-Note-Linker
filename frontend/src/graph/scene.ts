@@ -212,7 +212,7 @@ export class GraphScene {
         text.inDocument = true;
         if (!text.addedBefore) {
           text.addedBefore = true;
-          renderGraphMath(text);
+          if (node.type !== "tag") renderGraphMath(text);
         }
       }
     }

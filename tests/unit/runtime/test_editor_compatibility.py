@@ -61,7 +61,14 @@ def runtime(monkeypatch):
     controller.editors = set()
     controller.refreshPage = Mock()
     return SimpleNamespace(
-        controller=controller, mw=mw, state=state, Editor=Editor, Browser=Browser, tooltip=tooltip, error=NotFoundError
+        controller=controller,
+        mw=mw,
+        state=state,
+        Editor=Editor,
+        Browser=Browser,
+        tooltip=tooltip,
+        error=NotFoundError,
+        config=config,
     )
 
 
@@ -128,6 +135,35 @@ def test_unrelated_operation_does_not_refresh_panels(runtime):
     runtime.controller.onOperationDidExecute(SimpleNamespace(note_text=False), object())
     runtime.controller.refreshPage.assert_not_called()
     runtime.mw.col.get_note.assert_not_called()
+
+
+def test_legacy_tag_hook_refreshes_only_the_changed_visible_graph(runtime):
+    note = SimpleNamespace(id=1234567890123, tags=["new"])
+    editor = runtime.Editor()
+    editor.note = note
+    editor.localGraphTags = ("old",)
+    runtime.controller.editors = [editor]
+    runtime.controller._isPanelsShow = Mock(return_value=(True, True))
+
+    runtime.controller.onEditorTagsChanged(note)
+    runtime.controller.refreshPage.assert_not_called()
+
+    runtime.config["showTagsInLocalGraph"] = True
+    runtime.controller.onEditorTagsChanged(SimpleNamespace(id=note.id, tags=note.tags))
+    runtime.controller.refreshPage.assert_not_called()
+    runtime.controller._isPanelsShow.return_value = (True, False)
+    runtime.controller.onEditorTagsChanged(note)
+    runtime.controller.refreshPage.assert_not_called()
+
+    runtime.controller._isPanelsShow.return_value = (True, True)
+    runtime.controller.onEditorTagsChanged(note)
+    runtime.controller.refreshPage.assert_called_once_with(
+        editor, adaptScale=False, target="graphPage", reason="tags changed"
+    )
+    editor.localGraphTags = tuple(note.tags)
+    runtime.controller.refreshPage.reset_mock()
+    runtime.controller.onEditorTagsChanged(note)
+    runtime.controller.refreshPage.assert_not_called()
 
 
 def test_legacy_insert_uses_legacy_paste_and_selected_text(runtime):

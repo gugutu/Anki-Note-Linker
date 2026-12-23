@@ -6,7 +6,6 @@ import aqt
 from anki import notetypes_pb2
 from anki.collection import SearchNode
 from anki.notes import NoteId
-from aqt import mw
 from aqt.browser import Browser
 from aqt.editor import Editor
 from aqt.utils import tooltip
@@ -23,6 +22,8 @@ except ImportError:
 
 
 class BridgeMixin:
+    _canvas_hint_shown = False
+
     def handlePycmd(self, handled: tuple[bool, Any], message: str, context: Any):
         """Handle commands received from add-on WebViews."""
 
@@ -96,13 +97,15 @@ class BridgeMixin:
             browser.search_for(aqt.mw.col.build_search_string(SearchNode(tag=tag)))
             return True, None
 
-        if command.action is BridgeAction.SWITCH_TO_LEGACY_RENDERER:
-            if hasattr(context, "editorMode") and hasattr(context, "graphPage"):
-                self.switchToOldRenderer(context)
-            elif hasattr(mw.reviewer, "graphPage") and context == mw.reviewer.graphPage:
-                self.switchReviewerGraphToOldRenderer()
-            elif hasattr(context, "switchToOldRenderer"):
-                context.switchToOldRenderer()
+        if command.action is BridgeAction.CANVAS_RENDERER:
+            if not self._canvas_hint_shown:
+                self._canvas_hint_shown = True
+                tooltip(
+                    getTr(
+                        'Please select a video driver other than "Software" in Anki preferences for better performance.'
+                    ),
+                    10000,
+                )
             return True, None
         return handled
 

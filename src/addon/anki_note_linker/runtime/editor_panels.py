@@ -5,9 +5,8 @@ import os
 import weakref
 
 from anki.notes import NoteId
-from aqt import QHBoxLayout, QKeySequence, QSplitter, Qt, QVBoxLayout, QWidget, mw
+from aqt import QHBoxLayout, QKeySequence, QSplitter, Qt, QVBoxLayout, QWidget
 from aqt.editor import Editor, EditorMode
-from aqt.utils import tooltip
 from aqt.webview import AnkiWebView
 
 from . import state
@@ -24,7 +23,7 @@ from .state import (
     local_graph_script,
     log,
 )
-from .web_pages import legacy_graph_page, links_page, new_graph_page
+from .web_pages import links_page, new_graph_page
 
 
 class EditorPanelsMixin:
@@ -51,33 +50,6 @@ class EditorPanelsMixin:
             else "ADD_CARDS"
         )
         editor.graphPage.stdHtml(new_graph_page(context))
-
-    def switchToOldRenderer(self, e):
-        graph_page = getattr(e, "graphPage", None)
-        if graph_page is None:
-            return
-        context = (
-            "BROWSER"
-            if e.editorMode == EditorMode.BROWSER
-            else "EDIT_CURRENT"
-            if e.editorMode == EditorMode.EDIT_CURRENT
-            else "ADD_CARDS"
-        )
-        graph_page.stdHtml(legacy_graph_page(context))
-        self.refreshPage(e, resetCenter=True, reason="Switch To Old Renderer")
-
-    def switchReviewerGraphToOldRenderer(self):
-        graph_page = getattr(mw.reviewer, "graphPage", None)
-        if graph_page is None:
-            return
-        graph_page.stdHtml(legacy_graph_page("REVIEWER"))
-        self.refreshReviewerPanel(mw.reviewer.card, waitingForShowAnswer=mw.reviewer.state != "answer")
-        tooltip(
-            getTr(
-                'For better performance, select a display driver other than "Software" to enable the new renderer. The old renderer is no longer maintained.'
-            ),
-            10000,
-        )
 
     def injectPage(self, editor: Editor):
         editor_reference = weakref.ref(editor)

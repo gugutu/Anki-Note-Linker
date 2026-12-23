@@ -27,7 +27,6 @@ declare function renderMathInElement(
 
 interface Window {
   AnkiNoteLinkerEditor?: import("./editor/app").EditorBrowserApi;
-  AnkiNoteLinkerGraph: typeof import("./graph/browser-api").graphBrowserApi;
   AnkiNoteLinkerNewGraph: import("./graph/new-renderer").NewGraphBrowserApi;
   commands?: string[];
   getNoteId?: () => bigint | number | string | null;

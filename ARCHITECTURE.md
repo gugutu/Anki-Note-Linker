@@ -9,7 +9,7 @@ The repository is a development workspace. `src/addon/` is the source tree that 
 - `src/addon/anki_note_linker/core/`: note links, summaries, bridge commands, and graph data without Anki dependencies.
 - `src/addon/anki_note_linker/config/`: defaults, validation, and configuration migration.
 - `frontend/`: TypeScript source, npm dependencies, build configuration, and browser tests.
-- `src/addon/web/`: HTML templates and generated browser bundles. `graph.html` remains as the legacy renderer fallback.
+- `src/addon/web/`: HTML templates and generated browser bundles. The graph uses PixiJS with WebGL first and Canvas 2D as a fallback.
 
 ## Where to Make Changes
 

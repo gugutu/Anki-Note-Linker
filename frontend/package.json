@@ -15,9 +15,8 @@
   },
   "dependencies": {
     "d3": "7.9.0",
-    "force-graph": "1.43.5",
     "katex": "0.16.10",
-    "pixi.js": "8.19.0"
+    "pixi.js": "8.24.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -24,7 +24,6 @@ _ADDON_ROOT = Path(__file__).resolve().parents[2]
 addon_path = str(_ADDON_ROOT)
 addon_folder = _ADDON_ROOT.name
 links_html = (_ADDON_ROOT / "web" / "links.html").read_text(encoding="utf-8")
-graph_html = (_ADDON_ROOT / "web" / "graph.html").read_text(encoding="utf-8")
 newGraph_html = (_ADDON_ROOT / "web" / "newGraph.html").read_text(encoding="utf-8")
 config_html = (_ADDON_ROOT / "web" / "config.html").read_text(encoding="utf-8")
 
@@ -122,7 +121,7 @@ def local_graph_script(
     adapt_scale: bool,
     config: Mapping[str, Any],
 ) -> str:
-    """Serialize a local graph with its own palette for either renderer."""
+    """Serialize a local graph with its own palette."""
     colors = local_graph_colors(config)
 
     def rgb(key: str) -> str:

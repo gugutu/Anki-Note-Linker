@@ -15,7 +15,6 @@ await build({
   entryPoints: {
     config: "frontend/src/config/app.ts",
     editor: "frontend/src/editor/app.ts",
-    "graph-core": "frontend/src/graph/browser-api.ts",
     links: "frontend/src/links/app.ts",
     "new-graph": "frontend/src/graph/new-renderer.ts",
   },
@@ -34,7 +33,6 @@ await build({
   entryNames: "vendor/[name]",
   entryPoints: {
     d3: "frontend/src/vendor/d3.ts",
-    "force-graph": "frontend/src/vendor/force-graph.ts",
     katex: "frontend/src/vendor/katex.ts",
     pixi: "frontend/src/vendor/pixi.ts",
   },

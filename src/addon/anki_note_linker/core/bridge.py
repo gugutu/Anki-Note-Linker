@@ -16,7 +16,7 @@ class BridgeAction(str, Enum):
     OPEN_NOTE_IN_PREVIEWER = "open_note_in_previewer"
     OPEN_ADD_NOTE_WINDOW = "open_add_note_window"
     SEARCH_TAG = "search_tag"
-    SWITCH_TO_LEGACY_RENDERER = "switch_to_legacy_renderer"
+    CANVAS_RENDERER = "canvas_renderer"
     EDITOR_ACTION = "editor_action"
 
 
@@ -73,8 +73,8 @@ def parse_bridge_command(message: str) -> Optional[BridgeCommand]:
             BridgeAction.EDITOR_ACTION, editor_action=editor_action, selected_text=data["selectedText"]
         )
 
-    if message == "AnkiNoteLinker-switchToOldRenderer":
-        return BridgeCommand(BridgeAction.SWITCH_TO_LEGACY_RENDERER)
+    if message == "AnkiNoteLinker-canvasRenderer":
+        return BridgeCommand(BridgeAction.CANVAS_RENDERER)
 
     tag_prefix = "AnkiNoteLinker-tagSearch"
     if message.startswith(tag_prefix):

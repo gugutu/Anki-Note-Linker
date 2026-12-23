@@ -89,8 +89,8 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
   );
 
   private degreeSizing: NodeDegreeSizingMode = "none";
+  private canvasHintPending = false;
   private draggingCanvas = false;
-  private fallbackRequested = false;
   private label: HTMLDivElement | null = null;
   private lastWindowHeight: number | null = null;
   private lastWindowWidth: number | null = null;
@@ -116,21 +116,47 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
       .force("center", null)
       .velocityDecay(0.3);
     this.applySimulationForces();
-    this.initialization = this.app.init({
+    this.initialization = this.startGraph().catch((error: unknown) => {
+      this.simulation.stop();
+      console.error("Graph initialization failed.", error);
+      const message = document.createElement("p");
+      message.setAttribute("role", "alert");
+      message.textContent = getTr("Unable to display the graph. Try changing the video driver in Anki preferences and restarting Anki.");
+      const detail = document.createElement("code");
+      detail.textContent = String(error);
+      message.append(document.createElement("br"), detail);
+      document.body.replaceChildren(message);
+      return false;
+    });
+  }
+
+  private async startGraph(): Promise<boolean> {
+    const options = {
       antialias: true,
       autoDensity: true,
       background: "rgb(16, 16, 32)",
       height: window.innerHeight,
-      preference: "webgl",
       resolution: 1.5,
       width: window.innerWidth,
-    }).then(() => {
-      this.initializePixi();
-      return true;
-    }).catch((error: unknown) => {
-      this.requestLegacyRenderer(error);
-      return false;
-    });
+    };
+    // Single-item lists prevent Pixi from implicitly probing WebGPU in QtWebEngine.
+    let useCanvas = !PIXI.isWebGLSupported();
+    if (!useCanvas) {
+      try {
+        await this.app.init({ ...options, preference: ["webgl"] });
+      } catch (error) {
+        // Pixi assigns the renderer before starting plugins. Never initialize plugins twice.
+        if (this.app.renderer instanceof PIXI.WebGLRenderer) throw error;
+        console.warn("WebGL initialization failed; retrying with Canvas 2D.", error);
+        useCanvas = true;
+      }
+    }
+    if (useCanvas) {
+      await this.app.init({ ...options, preference: ["canvas"] });
+    }
+    this.initializePixi();
+    this.canvasHintPending = useCanvas;
+    return true;
   }
 
   async reloadPage(
@@ -196,6 +222,15 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
     this.applySimulationForces();
     this.simulation.alpha(1).alphaTarget(0).restart();
     this.rebuildDisplayObjects();
+    // Anki installs pycmd asynchronously, after page scripts can already run.
+    if (this.canvasHintPending && typeof pycmd === "function") {
+      this.canvasHintPending = false;
+      try {
+        pycmd("AnkiNoteLinker-canvasRenderer");
+      } catch (error) {
+        console.warn("Could not show the Canvas performance hint.", error);
+      }
+    }
     this.needAdaptScale = adaptScale;
     this.simulation.tick(5);
     if (resetCenter) {
@@ -217,15 +252,6 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
       }
     };
     focusWhenReady();
-  }
-
-  private requestLegacyRenderer(error: unknown): void {
-    if (this.fallbackRequested) {
-      return;
-    }
-    this.fallbackRequested = true;
-    console.error("Failed to initialize the Pixi graph renderer; switching to the legacy renderer.", error);
-    pycmd("AnkiNoteLinker-switchToOldRenderer");
   }
 
   private applySimulationForces(): void {

@@ -103,7 +103,7 @@ Entrance: `Menu -> Anki Note Linker -> Global Relationship Graph`
 
 Notes whose cards are all suspended are hidden by default. Use `Display suspended notes` in the graph toolbar to include them.
 
-Please set the video driver in Anki preference to an option other than `Software`, as it can significantly decrease graphic performance
+For better graph performance, try a video driver other than `Software` in Anki preferences.
 
 ### Customize shortcut keys
 
@@ -176,8 +176,6 @@ The following projects were used in this project:
 - [d3](https://github.com/d3/d3)
 
 - [KaTeX](https://github.com/KaTeX/KaTeX)
-
-- [Force graph](https://github.com/vasturiano/force-graph)
 
 The implementation of this add-on is inspired by the following add-ons:
 

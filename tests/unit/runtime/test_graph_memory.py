@@ -51,7 +51,6 @@ def graph_runtime(monkeypatch):
         "anki_note_linker.runtime.configuration": {"config": config, "ConfigView": SimpleNamespace(configView=None)},
         "anki_note_linker.runtime.i18n": {"getTr": lambda text: text},
         "anki_note_linker.runtime.web_pages": {
-            "legacy_graph_page": Mock(),
             "links_page": Mock(),
             "new_graph_page": Mock(),
         },

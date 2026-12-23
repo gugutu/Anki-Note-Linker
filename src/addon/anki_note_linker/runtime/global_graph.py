@@ -23,7 +23,7 @@ from aqt import (
 )
 from aqt.errors import show_exception
 from aqt.operations import QueryOp
-from aqt.utils import restoreGeom, saveGeom, tooltip
+from aqt.utils import restoreGeom, saveGeom
 from aqt.webview import AnkiWebView
 
 from ..core.graph import build_global_graph_note_search, build_global_graph_search
@@ -32,7 +32,7 @@ from .configuration import config
 from .i18n import getTr
 from .lifecycle import cleanup_webview, enable_immediate_profile_close, remove_hook_safely
 from .state import Connection, NoteNode, TitledConnection, log
-from .web_pages import legacy_graph_page, new_graph_page
+from .web_pages import new_graph_page
 
 
 class GlobalGraph(QWidget):
@@ -94,18 +94,6 @@ class GlobalGraph(QWidget):
         self.activateWindow()
         self.show()
         self.refreshGlobalGraph(adaptScale=True, reason="Init Global Graph")
-
-    def switchToOldRenderer(self):
-        if self._closed or self.web is None:
-            return
-        self.web.stdHtml(legacy_graph_page("GLOBAL_GRAPH"))
-        self.refreshGlobalGraph(adaptScale=True, reason="Switch To Old Renderer")
-        tooltip(
-            getTr(
-                'For better performance, select a display driver other than "Software" to enable the new renderer. The old renderer is no longer maintained.'
-            ),
-            10000,
-        )
 
     def onOpChange(self, changes: OpChanges, handler: Optional[object]):
         if not self._closed and (changes.study_queues or changes.notetype):

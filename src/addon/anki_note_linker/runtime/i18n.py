@@ -12,7 +12,7 @@ _ZH_CN = {
     "Display single nodes": "显示单独的节点",
     "Display suspended notes": "显示已暂停笔记",
     "Display tag nodes": "显示标签节点",
-    'For better performance, select a display driver other than "Software" to enable the new renderer. The old renderer is no longer maintained.': '为了获得更好的性能，请在Anki设置中选择除"Software"之外的显示驱动以启用新的渲染器，旧的渲染器将不再维护。',
+    'Please select a video driver other than "Software" in Anki preferences for better performance.': "为了获得更好的性能，请在 Anki 设置中选择“软件”（Software）以外的显示驱动。",
     "Global Relationship Graph": "全局关系图",
     "Highlight specified notes:": "高亮指定的笔记：",
     "Insert link template": "插入链接模版",

@@ -17,7 +17,10 @@ declare global {
 const projectRoot = resolve(import.meta.dirname, "../../..");
 const testNodeId = 123;
 
-async function initializeNewGraph(page: Page, inspectRenderer = false, smoothZoom = false, context = "GLOBAL_GRAPH"): Promise<void> {
+async function initializeNewGraph(
+  page: Page, inspectRenderer = false, smoothZoom = false, context = "GLOBAL_GRAPH",
+  failure?: "unsupported" | "init" | "both",
+): Promise<void> {
   const webRoot = resolve(projectRoot, "src/addon/web");
   const html = await readFile(resolve(webRoot, "newGraph.html"), "utf8");
   await page.setContent(html);
@@ -35,6 +38,29 @@ async function initializeNewGraph(page: Page, inspectRenderer = false, smoothZoo
   });
   await page.addScriptTag({ path: resolve(webRoot, "dist/vendor/d3.js") });
   await page.addScriptTag({ path: resolve(webRoot, "dist/vendor/pixi.js") });
+  if (failure) {
+    await page.evaluate((mode) => {
+      Object.defineProperty(navigator, "gpu", { get() {
+        window.commands?.push("unexpected WebGPU probe");
+        return undefined;
+      } });
+      if (mode === "unsupported") {
+        Reflect.set(window, "pycmd", undefined);
+        Object.defineProperty(window, "WebGLRenderingContext", { value: undefined });
+      } else {
+        PIXI.WebGLRenderer.prototype.init = () => {
+          window.commands?.push("WebGL init");
+          return Promise.reject(new Error("WebGL context creation failed"));
+        };
+      }
+      if (mode === "both") {
+        PIXI.CanvasRenderer.prototype.init = () => {
+          window.commands?.push("Canvas init");
+          return Promise.reject(new Error("Canvas context creation failed"));
+        };
+      }
+    }, failure);
+  }
   if (inspectRenderer) {
     await page.evaluate(() => {
       const initialize: Application["init"] = Reflect.get(PIXI.Application.prototype, "init");
@@ -45,7 +71,7 @@ async function initializeNewGraph(page: Page, inspectRenderer = false, smoothZoo
     });
   }
   await page.addScriptTag({ path: resolve(webRoot, "dist/new-graph.js") });
-  await expect(page.locator("canvas")).toBeVisible();
+  await expect(page.locator(failure === "both" ? "[role=alert]" : "canvas")).toBeVisible();
 }
 
 async function loadSingleNode(page: Page): Promise<{ x: number; y: number }> {
@@ -110,7 +136,8 @@ for (const context of ["GLOBAL_GRAPH", "REVIEWER"]) {
 test("new graph initializes with WebGL and renders supplied nodes", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await initializeNewGraph(page);
+  await initializeNewGraph(page, true);
+  expect(await page.evaluate(() => window.graphTestApp?.renderer.type === PIXI.RendererType.WEBGL)).toBe(true);
   await page.evaluate(async () => {
     await window.AnkiNoteLinkerNewGraph.reloadPage(
       [
@@ -140,12 +167,51 @@ test("new graph initializes with WebGL and renders supplied nodes", async ({ pag
     }
     return changed;
   })).toBeGreaterThan(50);
-  expect(await page.evaluate(() => window.commands)).not.toContain("AnkiNoteLinker-switchToOldRenderer");
+  expect(await page.evaluate(() => window.commands)).toEqual([]);
   expect(await page.evaluate(() => {
     const canvas = document.querySelector("canvas");
     return canvas === null ? 0 : canvas.width / canvas.clientWidth;
   })).toBe(1.5);
   expect(errors).toEqual([]);
+});
+
+for (const failure of ["unsupported", "init"] as const) {
+  test(`Canvas draws and handles input after WebGL failure: ${failure}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await initializeNewGraph(page, true, false, "GLOBAL_GRAPH", failure);
+    if (failure === "unsupported") {
+      await loadSingleNode(page);
+      await page.evaluate(() => {
+        Reflect.set(window, "pycmd", (command: string) => window.commands?.push(command));
+      });
+    }
+    const center = await loadSingleNode(page);
+    await expect(page.locator("canvas")).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      if (!canvas) return [];
+      const pixel = canvas.getContext("2d")?.getImageData(canvas.width / 2, canvas.height / 2, 1, 1);
+      return [canvas.width / canvas.clientWidth, ...pixel?.data ?? []];
+    })).toEqual([1.5, 57, 125, 237, 255]);
+    await page.mouse.click(center.x, center.y);
+    await page.mouse.wheel(0, -120);
+    await expect.poll(() => page.evaluate(() => window.graphTestApp?.stage.scale.x)).toBeGreaterThan(1);
+    expect(await page.evaluate(() => window.commands)).toEqual([
+      ...(failure === "init" ? ["WebGL init"] : []),
+      "AnkiNoteLinker-canvasRenderer",
+      "AnkiNoteLinker-openNoteInPreviewer123",
+    ]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("graph displays a stable error when neither backend initializes", async ({ page }) => {
+  await initializeNewGraph(page, false, false, "REVIEWER", "both");
+  await page.evaluate(() => window.AnkiNoteLinkerNewGraph.reloadPage([], [], false));
+  await expect(page.getByRole("alert")).toContainText("Unable to display the graph");
+  await expect(page.locator("canvas")).toHaveCount(0);
+  expect(await page.evaluate(() => window.commands)).toEqual(["WebGL init", "Canvas init"]);
 });
 
 test("reviewer graph renders and searches tags, then removes them when the note changes", async ({ page }) => {

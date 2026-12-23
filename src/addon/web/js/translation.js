@@ -4,6 +4,8 @@ function getTr(s) {
         return s;
     }
     switch (s) {
+        case 'Unable to display the graph. Try changing the video driver in Anki preferences and restarting Anki.':
+            return '无法显示关系图。请尝试在 Anki 设置中切换显示驱动，然后重启 Anki。'
         case 'Back Links':
             return '反向链接'
         case 'Forward Links':

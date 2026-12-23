@@ -14,7 +14,7 @@ from anki_note_linker.core.bridge import BridgeAction, EditorAction, parse_bridg
         ("AnkiNoteLinker-openNoteInPreviewer1234567890123", BridgeAction.OPEN_NOTE_IN_PREVIEWER, "1234567890123"),
         ("AnkiNoteLinker-openAddNoteWindow12345678", BridgeAction.OPEN_ADD_NOTE_WINDOW, "12345678"),
         ("AnkiNoteLinker-tagSearchnested::tag", BridgeAction.SEARCH_TAG, "nested::tag"),
-        ("AnkiNoteLinker-switchToOldRenderer", BridgeAction.SWITCH_TO_LEGACY_RENDERER, None),
+        ("AnkiNoteLinker-canvasRenderer", BridgeAction.CANVAS_RENDERER, None),
     ],
 )
 def test_parses_supported_commands(message: str, action: BridgeAction, payload: Optional[str]) -> None:

@@ -14,7 +14,7 @@ from . import state
 from .configuration import ConfigView, config
 from .i18n import getTr
 from .lifecycle import cleanup_webview
-from .state import Connection, JsNoteNode, NoteNode, append_local_tag_nodes, local_graph_script, log
+from .state import JsNoteNode, NoteNode, append_local_tag_nodes, local_graph_connections, local_graph_script, log
 from .web_pages import links_page, new_graph_page
 
 
@@ -144,10 +144,15 @@ class ReviewerMixin:
                 return
 
             note = card.note()
-            currentNode = self.noteToNoteNode(note)
+            graphTitles = {} if graph_show and config["showLinkTitlesInLocalGraph"] else None
+            currentNode = self.noteToNoteNode(note, graphTitles)
             showForwardLinkTitle = config["showForwardLinkTitleInLinksPage"]
             childLinkTitles = (
-                self.findChildLinkTitles(currentNode.id, " ".join(note.fields)) if showForwardLinkTitle else {}
+                graphTitles.get(currentNode.id, {})
+                if graphTitles is not None
+                else self.findChildLinkTitles(currentNode.id, " ".join(note.fields))
+                if showForwardLinkTitle
+                else {}
             )
             parentNodes: set[NoteNode] = set()
             parentNodeIds: set[NoteId] = set()
@@ -157,13 +162,13 @@ class ReviewerMixin:
             duplicatedJsNodeIds: set[int] = set()
 
             for parentId in currentNode.parentIds:
-                parentNode = self.idToNoteNode(parentId)
+                parentNode = self.idToNoteNode(parentId, graphTitles)
                 parentNodes.add(parentNode)
                 parentNodeIds.add(parentId)
                 parentJsNodes.append(parentNode.toJsNoteNode("parent"))
 
             for childId in currentNode.childIds:
-                childNode = self.idToNoteNode(childId)
+                childNode = self.idToNoteNode(childId, graphTitles)
                 childNodes.append(childNode)
                 jsNode = childNode.toJsNoteNode("child")
                 if showForwardLinkTitle:
@@ -190,12 +195,7 @@ class ReviewerMixin:
                     + [x for x in parentJsNodes if x.id not in duplicatedJsNodeIds]
                     + [currentNode.toJsNoteNode("me")]
                 )
-                allIds = currentNode.parentIds | set(currentNode.childIds) | {currentNode.id}
-                allConnections: list[Connection] = []
-                for parentNode in allNodes:
-                    for childId in parentNode.childIds:
-                        if childId in allIds:
-                            allConnections.append(Connection(parentNode.id, childId))
+                allConnections = local_graph_connections(allNodes, graphTitles or {})
                 if config["showTagsInLocalGraph"]:
                     append_local_tag_nodes(currentNode.id, note.tags, allJsNodes, allConnections)
                 mw.reviewer.graphPage.eval(local_graph_script(allJsNodes, allConnections, True, True, config))

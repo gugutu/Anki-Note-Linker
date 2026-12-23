@@ -65,6 +65,48 @@ async function loadSingleNode(page: Page): Promise<{ x: number; y: number }> {
   return { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
 }
 
+async function checkEdgeTitles(page: Page, context: string): Promise<void> {
+  await initializeNewGraph(page, false, false, context);
+  await page.evaluate(async () => {
+    await window.AnkiNoteLinkerNewGraph.reloadPage(
+      [
+        { id: 1, mainField: "A", type: "me", x: -100, y: 0, fx: -100, fy: 0 },
+        { id: 2, mainField: "B", type: "child", x: 100, y: 0, fx: 100, fy: 0 },
+        { id: 3, mainField: "C", type: "child", x: 0, y: 120, fx: 0, fy: 120 },
+      ],
+      [
+        { source: 1, target: 2, title: "<b>Forward</b>" },
+        { source: 2, target: 1, title: "Back" },
+        { source: 1, target: 3, title: "<img src='test.png'>" },
+      ],
+      true, false,
+    );
+  });
+  const titles = page.locator(".edgeTitle");
+  await expect(titles).toHaveText(["Forward", "Back"]);
+  await expect(titles.first()).toHaveCSS("pointer-events", "none");
+  const styles = await page.evaluate(() => {
+    const nodeLabel = document.querySelector(".circleText");
+    const edgeLabel = document.querySelector(".edgeTitle");
+    if (!nodeLabel || !edgeLabel) throw new Error("Missing graph labels");
+    const node = getComputedStyle(nodeLabel);
+    const edge = getComputedStyle(edgeLabel);
+    return { node: node.color, edge: edge.color, ratio: parseFloat(edge.fontSize) / parseFloat(node.fontSize) };
+  });
+  expect(styles.edge).toBe(styles.node);
+  expect(styles.ratio).toBeCloseTo(0.9);
+  expect(await titles.evaluateAll(([a, b]) => a !== undefined && b !== undefined
+    && a.getBoundingClientRect().bottom < b.getBoundingClientRect().top)).toBe(true);
+  await loadSingleNode(page);
+  await expect(titles).toHaveCount(0);
+}
+
+for (const context of ["GLOBAL_GRAPH", "REVIEWER"]) {
+  test(`${context} separates reciprocal titles and clears them on refresh`, async ({ page }) => {
+    await checkEdgeTitles(page, context);
+  });
+}
+
 test("new graph initializes with WebGL and renders supplied nodes", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

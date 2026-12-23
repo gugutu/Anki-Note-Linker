@@ -96,6 +96,7 @@ def graph_runtime(monkeypatch):
     graph._closed = False
     graph.needRefreshAgain = False
     graph.noteCache = {}
+    graph.linkTitles = None
     graph.searchedIds = {1, 2}
     controller = modules[3].ReviewerMixin()
     for name in (
@@ -395,6 +396,24 @@ def test_local_graph_tags_are_optional_and_replaced_on_refresh(graph_runtime, pa
     assert {node["id"] for node in graph_payload(owner.graphPage)[0]} == {1, 2}
 
 
+def test_local_graph_titles_follow_each_direction_and_skip_hidden_targets(graph_runtime):
+    values = graph_runtime.values
+    nodes = [
+        values.NoteNode(1, [2, 3, 4], {2}, "Current"),
+        values.NoteNode(2, [1], {1}, "Both"),
+        values.NoteNode(2, [1], {1}, "Both"),
+        values.NoteNode(3, [], {1}, "Untitled"),
+    ]
+    titles = {1: {2: "Forward", 3: "", 4: "Hidden"}, 2: {1: "Back"}}
+    edges = values.local_graph_connections(nodes, titles)
+    assert [edge.to_dict() for edge in edges] == [
+        {"source": 1, "target": 2, "title": "Forward"},
+        {"source": 1, "target": 3},
+        {"source": 2, "target": 1, "title": "Back"},
+    ]
+    assert all("title" not in edge.to_dict() for edge in values.local_graph_connections(nodes, {}))
+
+
 def test_repeated_tagged_note_updates_do_not_accumulate_edges(graph_runtime):
     graph = graph_runtime.graph
     note = SimpleNamespace(id=1, fields=["Summary"], tags=["same-tag", "same-tag"])
@@ -462,7 +481,7 @@ def test_pending_graph_refresh_rebuilds_all_notes(graph_runtime, monkeypatch, in
     context = graph_runtime
     graph = context.graph
     graph.inRefreshProcess = False
-    graph.lastSearchState = ("", "", False, True)
+    graph.lastSearchState = ("", "", False, True, False)
     graph.lineEdit = SimpleNamespace(text=lambda: "")
     graph.lineEdit2 = SimpleNamespace(text=lambda: "")
     graph.showSingleNodesCheckBox = SimpleNamespace(isChecked=lambda: True)
@@ -498,8 +517,28 @@ def test_pending_graph_refresh_rebuilds_all_notes(graph_runtime, monkeypatch, in
     assert graph.lastSearchState is None
 
 
+def test_global_titles_are_replaced_on_edit_and_released_on_disable(graph_runtime):
+    graph = graph_runtime.graph
+    note = SimpleNamespace(id=1, fields=["Old"])
+    other = SimpleNamespace(id=2, fields=[""])
+    col = SimpleNamespace(find_notes=lambda _: [1, 2], get_note=lambda nid: note if nid == 1 else other)
+    graph_runtime.values.addon.findChildLinkTitles = lambda nid, fields, rangeIdSet: {2: fields} if fields else {}
+    graph.rebuildCache(col, "", "", False, True, showLinkTitles=True)
+    assert graph.linkTitles == {1: {2: "Old"}}
+    note.fields = ["New"]
+    graph.updateNodeCache(note)
+    assert graph.linkTitles == {1: {2: "New"}}
+    note.fields = [""]
+    graph.updateNodeCache(note)
+    assert graph.linkTitles == {}
+    assert graph.noteCache[2].parentIds == set()
+    graph.rebuildCache(col, "", "", False, True, showLinkTitles=False)
+    assert graph.linkTitles is None
+
+
 @pytest.mark.parametrize("show_single", [False, True])
-def test_global_graph_refresh_does_not_retain_transport_lists(graph_runtime, monkeypatch, show_single):
+@pytest.mark.parametrize("show_titles", [False, True])
+def test_global_graph_refresh_does_not_retain_transport_lists(graph_runtime, monkeypatch, show_single, show_titles):
     graph = graph_runtime.graph
     values = graph_runtime.values
     graph.noteCache = {
@@ -513,6 +552,8 @@ def test_global_graph_refresh_does_not_retain_transport_lists(graph_runtime, mon
     graph.lineEdit = SimpleNamespace(text=lambda: "")
     graph.lineEdit2 = SimpleNamespace(text=lambda: "")
     graph.showSingleNodesCheckBox = SimpleNamespace(isChecked=lambda: show_single)
+    graph_runtime.config["globalGraph-defaultShowLinkTitles"] = show_titles
+    graph.linkTitles = {1: {2: "Related"}} if show_titles else None
     graph.showTagNodesCheckBox = SimpleNamespace(isChecked=lambda: False)
     graph.showSuspendedNotesCheckBox = SimpleNamespace(isChecked=lambda: False)
     graph.rebuildCache = Mock()
@@ -541,7 +582,7 @@ def test_global_graph_refresh_does_not_retain_transport_lists(graph_runtime, mon
     connections, _ = decoder.raw_decode(arguments[offset:].lstrip().removeprefix(",").lstrip())
     assert [node["id"] for node in nodes] == ([1, 2, 3] if show_single else [1, 2])
     assert nodes[1]["type"] == "highlight"
-    assert connections == [{"source": 1, "target": 2}]
+    assert connections == [{"source": 1, "target": 2, **({"title": "Related"} if show_titles else {})}]
     assert not hasattr(graph, "noteCacheList")
     assert not hasattr(graph, "linkCache")
     assert graph.inRefreshProcess is False

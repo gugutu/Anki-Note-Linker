@@ -1,6 +1,7 @@
 import type { Application, Container, FederatedPointerEvent, Graphics, GraphicsContext } from "pixi.js";
 
 import { nodeRadius } from "./degree-sizing";
+import { edgeTitleLayout } from "./edge-titles";
 import { createNodeText, renderGraphMath, type GraphTextElement } from "./labels";
 import { NodeGraphicsFactory, type NodeColors } from "./node-graphics";
 import { ParticlePool } from "./particle-pool";
@@ -63,6 +64,7 @@ export class GraphScene {
   private reclaimedLinks = 0;
   private reclaimMilliseconds = 0;
   private readonly texts = new Map<number, GraphTextElement>();
+  private edgeTexts: Map<number, HTMLDivElement> | null = null;
 
   constructor(
     private readonly app: Application,
@@ -85,7 +87,8 @@ export class GraphScene {
     if (links.length > 0) {
       const lineContext = this.lineContext = new PIXI.GraphicsContext().rect(0, -0.5, 1, 1).fill(0x40404d);
       this.particlePool = new ParticlePool();
-      this.lineContainers = links.map(() => {
+      this.lineContainers = links.map((link) => {
+        if (this.edgeTexts === null && link.title) this.edgeTexts = new Map();
         const container = new PIXI.Container();
         container.interactiveChildren = false;
         const line = new PIXI.Graphics(lineContext);
@@ -138,6 +141,7 @@ export class GraphScene {
     this.elapsedMilliseconds = 0;
     this.textContainer.replaceChildren();
     this.texts.clear();
+    this.edgeTexts = null;
   }
 
   private createNodeGraphics(
@@ -223,6 +227,35 @@ export class GraphScene {
     this.texts.delete(index);
   }
 
+  private detachEdgeText(index: number): void {
+    this.edgeTexts?.get(index)?.remove();
+    this.edgeTexts?.delete(index);
+  }
+
+  private layoutEdgeTitle(link: ResolvedGraphConnection, index: number): void {
+    if (this.edgeTexts === null || !link.title) return;
+    const layout = edgeTitleLayout(
+      coordinate(link.source.x), coordinate(link.source.y), coordinate(link.target.x), coordinate(link.target.y),
+      nodeRadius(link.source), nodeRadius(link.target), this.app.stage.scale.x, FONT_SIZE,
+    );
+    if (layout === undefined || !this.boundary.contains(layout.x, layout.y, layout.width / 2)) {
+      this.detachEdgeText(index);
+      return;
+    }
+    let label = this.edgeTexts.get(index);
+    if (label === undefined) {
+      label = document.createElement("div");
+      label.className = "edgeTitle";
+      label.textContent = link.title;
+      this.edgeTexts.set(index, label);
+      this.textContainer.appendChild(label);
+    }
+    const style = `left:${String(this.transform.toClientX(layout.x))}px;top:${String(this.transform.toClientY(layout.y))}px;`
+      + `width:${String(this.transform.toClientLength(layout.width))}px;font-size:${String(this.transform.toClientLength(layout.fontSize))}px;`
+      + `transform:translate(-50%,-50%) rotate(${String(layout.angle)}rad)`;
+    if (label.getAttribute("style") !== style) label.setAttribute("style", style);
+  }
+
   private hideParticles(container: Container, index: number): void {
     if (container.children.length <= 1) return;
     for (let index = 1; index < container.children.length; index += 1) {
@@ -279,6 +312,7 @@ export class GraphScene {
       const link = this.links[index];
       if (link === undefined || !isResolvedLink(link)) {
         container.renderable = false;
+        if (this.edgeTexts !== null) this.detachEdgeText(index);
         this.hideParticles(container, index);
         continue;
       }
@@ -289,6 +323,7 @@ export class GraphScene {
       const radius = Math.max(nodeRadius(link.source), nodeRadius(link.target), 20);
       if (!this.boundary.contains(sourceX, sourceY, radius) && !this.boundary.contains(targetX, targetY, radius)) {
         container.renderable = false;
+        if (this.edgeTexts !== null) this.detachEdgeText(index);
         for (const child of container.children) {
           child.renderable = false;
         }
@@ -307,6 +342,7 @@ export class GraphScene {
         line.renderable = true;
       }
       this.layoutParticles(container, distance, screenWidth, index);
+      if (this.edgeTexts !== null) this.layoutEdgeTitle(link, index);
     }
     this.particleStep = (this.particleStep + deltaMilliseconds / 1600) % 1;
   }

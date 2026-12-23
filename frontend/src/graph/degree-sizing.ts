@@ -94,6 +94,9 @@ export function nodeChargeStrength(node: GraphNode, mode: NodeDegreeSizingMode):
 }
 
 export function linkDistance(link: ResolvedGraphConnection, mode: NodeDegreeSizingMode): number {
+  if (link.title) {
+    return nodeRadius(link.source) + nodeRadius(link.target) + 95 + Math.min(80, link.title.length * 6);
+  }
   if (mode === "none") {
     return 100;
   }

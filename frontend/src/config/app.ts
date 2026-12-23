@@ -89,6 +89,7 @@ const checkboxKeys = [
   "showLinksPageInReviewerAutomatically",
   "showGraphPageInReviewerAutomatically",
   "showTagsInLocalGraph",
+  "showLinkTitlesInLocalGraph",
   "collapseClozeInLinksPage",
   "showForwardLinkTitleInLinksPage",
   "hideNoteLinkIdsInBrowser",
@@ -97,6 +98,7 @@ const checkboxKeys = [
   "enableSmoothGraphZoom",
   "globalGraph-defaultShowSingleNode",
   "globalGraph-defaultShowTags",
+  "globalGraph-defaultShowLinkTitles",
   "globalGraph-defaultShowSuspended",
 ] as const;
 
@@ -312,6 +314,7 @@ function initializeTranslations(): void {
     "globalGraph-defaultSearchText": "Default search text",
     "globalGraph-defaultShowSingleNode": "Default display of single nodes",
     "globalGraph-defaultShowTags": "Default display of tag nodes",
+    "globalGraph-defaultShowLinkTitles": "Show link titles on global graph edges",
     "globalGraph-defaultShowSuspended": "Default display of notes with all cards suspended",
     "globalGraph-highlightedNodeColor": "Highlighted node color",
     "globalGraph-nodeColor": "Node color",
@@ -338,6 +341,7 @@ function initializeTranslations(): void {
     showLinksPageAutomatically: "Automatically show links panel when entering editor",
     showLinksPageInReviewerAutomatically: "Automatically show links panel when entering reviewer",
     showTagsInLocalGraph: "Show current note's tags in local graphs",
+    showLinkTitlesInLocalGraph: "Show link titles on local graph edges",
     splitRatio: "Split ratio between editor and panels",
     splitRatioBetweenLinksPageAndGraphPage: "Split ratio between links panel and graph panel",
     splitRatioBetweenReviewerAndPanel: "Split ratio between reviewer and panel",

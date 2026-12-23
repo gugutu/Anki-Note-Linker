@@ -23,11 +23,13 @@ export interface GraphNode {
 export interface GraphConnection {
   source: GraphNode | NodeId;
   target: GraphNode | NodeId;
+  title?: string;
 }
 
 export interface ResolvedGraphConnection {
   source: GraphNode;
   target: GraphNode;
+  title?: string;
 }
 
 export type NodeDegreeSizingMode = "all" | "none" | "out";

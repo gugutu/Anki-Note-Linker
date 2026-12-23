@@ -31,7 +31,7 @@ from . import state
 from .configuration import config
 from .i18n import getTr
 from .lifecycle import cleanup_webview, enable_immediate_profile_close, remove_hook_safely
-from .state import Connection, NoteNode, log
+from .state import Connection, NoteNode, TitledConnection, log
 from .web_pages import legacy_graph_page, new_graph_page
 
 
@@ -43,6 +43,7 @@ class GlobalGraph(QWidget):
         gui_hooks.collection_did_load.append(self.refreshGlobalGraph)
         gui_hooks.editor_did_update_tags.append(self.onTagUpdate)
         self.noteCache: dict[int, NoteNode] = {}
+        self.linkTitles: Optional[dict[NoteId, dict[NoteId, str]]] = None
         self.searchedIds: set[NoteId] = set()
         self.needRefreshAgain = False
         self.inRefreshProcess = False
@@ -121,9 +122,11 @@ class GlobalGraph(QWidget):
         highlightText: str,
         showTags: bool,
         showSuspended: bool,
+        showLinkTitles: bool = False,
         keepTagNote: Note = None,
     ):
         self.noteCache = {}
+        self.linkTitles = {} if showLinkTitles else None
         self.searchedIds = set(col.find_notes(build_global_graph_search(searchText, showSuspended)))
 
         if highlightText == "":
@@ -139,7 +142,17 @@ class GlobalGraph(QWidget):
         if self._closed or self.needRefreshAgain:
             raise Exception("-----Interrupted Refresh Global Graph Process")
         noteId = note.id
-        childIds = state.addon.findChildIds(noteId, " ".join(note.fields), rangeIdSet=self.searchedIds)
+        fields = " ".join(note.fields)
+        if self.linkTitles is None:
+            childIds = state.addon.findChildIds(noteId, fields, rangeIdSet=self.searchedIds)
+        else:
+            # The title parser also preserves the order of unique destinations.
+            titles = state.addon.findChildLinkTitles(noteId, fields, rangeIdSet=self.searchedIds)
+            childIds = list(titles)
+            if titles:
+                self.linkTitles[noteId] = titles
+            else:
+                self.linkTitles.pop(noteId, None)
         mainField = state.addon.getMainField(note)
         node = self.noteCache.get(noteId)
         if node is not None:
@@ -205,7 +218,8 @@ class GlobalGraph(QWidget):
         showSingle = self.showSingleNodesCheckBox.isChecked()
         showTags = self.showTagNodesCheckBox.isChecked()
         showSuspended = self.showSuspendedNotesCheckBox.isChecked()
-        searchState = (searchText, highlightText, showTags, showSuspended)
+        showLinkTitles = config["globalGraph-defaultShowLinkTitles"]
+        searchState = (searchText, highlightText, showTags, showSuspended, showLinkTitles)
 
         def op(col):
             if onlyChangedNote is not None and searchState == self.lastSearchState:
@@ -221,6 +235,7 @@ class GlobalGraph(QWidget):
                         highlightText,
                         showTags,
                         showSuspended,
+                        showLinkTitles=showLinkTitles,
                         keepTagNote=changedTagNote,
                     )
                 elif matches_search:
@@ -233,6 +248,7 @@ class GlobalGraph(QWidget):
                     highlightText,
                     showTags,
                     showSuspended,
+                    showLinkTitles=showLinkTitles,
                     keepTagNote=changedTagNote,
                 )
 
@@ -240,8 +256,12 @@ class GlobalGraph(QWidget):
 
             connections = []
             for parentNode in nodes:
+                titles = self.linkTitles.get(parentNode.id) if self.linkTitles else None
                 for childId in parentNode.childIds:
-                    connections.append(Connection(parentNode.id, childId))
+                    title = titles.get(childId) if titles else None
+                    connections.append(
+                        TitledConnection(parentNode.id, childId, title) if title else Connection(parentNode.id, childId)
+                    )
             return nodes, connections
 
         def onSuccess(snapshot):

@@ -40,6 +40,8 @@ function getTr(s) {
             return '进入复习界面时自动显示关系图面板'
         case "Show current note's tags in local graphs":
             return '在局部关系图中显示当前笔记的标签节点'
+        case 'Show link titles on local graph edges':
+            return '在局部关系图连线上显示链接标题'
         case 'Collapse cloze in links panel':
             return '折叠链接面板中的完形填空'
         case 'Show forward link title above note summary in links panel':
@@ -74,6 +76,8 @@ function getTr(s) {
             return '高亮节点的默认筛选文本'
         case 'Default display of single nodes':
             return '默认显示单独的节点'
+        case 'Show link titles on global graph edges':
+            return '在全局关系图连线上显示链接标题'
         case 'Default display of tag nodes':
             return '默认显示标签节点'
         case 'Default display of notes with all cards suspended':

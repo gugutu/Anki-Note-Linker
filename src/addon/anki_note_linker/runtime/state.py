@@ -48,6 +48,17 @@ class Connection:
         return {"source": self.source, "target": self.target}
 
 
+class TitledConnection(Connection):
+    __slots__ = ("title",)
+
+    def __init__(self, source_id, target_id, title: str):
+        super().__init__(source_id, target_id)
+        self.title = title
+
+    def to_dict(self):
+        return {**super().to_dict(), "title": self.title}
+
+
 class NoteNode:
     __slots__ = ("id", "childIds", "parentIds", "mainField", "isTag")
 
@@ -85,6 +96,23 @@ def append_local_tag_nodes(
         if tag:
             nodes.append(JsNoteNode(tag, tag, "tag"))
             connections.append(Connection(tag, note_id))
+
+
+def local_graph_connections(
+    nodes: Iterable[NoteNode], titles: Mapping[NoteId, Mapping[NoteId, str]]
+) -> list[Connection]:
+    """Build one directed edge per visible note pair, with optional titles."""
+    by_id = {node.id: node for node in nodes}
+    connections: list[Connection] = []
+    for node in by_id.values():
+        node_titles = titles.get(node.id, {})
+        for child_id in node.childIds:
+            if child_id in by_id:
+                title = node_titles.get(child_id)
+                connections.append(
+                    TitledConnection(node.id, child_id, title) if title else Connection(node.id, child_id)
+                )
+    return connections
 
 
 def local_graph_script(

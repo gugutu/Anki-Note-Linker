@@ -68,7 +68,9 @@ class NoteServiceMixin:
     def onEditNote(self, note: Note):
         if note.id == 0:
             return
-        showForwardLinkTitle = config["showForwardLinkTitleInLinksPage"]
+        showForwardLinkTitle = config["showForwardLinkTitleInLinksPage"] or config.get(
+            "showLinkTitlesInLocalGraph", False
+        )
         childLinkTitles = self.findChildLinkTitles(note.id, " ".join(note.fields)) if showForwardLinkTitle else None
         for editor in tuple(self.editors):
             if editor not in self.editors:
@@ -90,17 +92,20 @@ class NoteServiceMixin:
         if state.globalGraph is not None and note.id in state.globalGraph.searchedIds:
             state.globalGraph.refreshGlobalGraph(note, "mainField or links of note changed")
 
-    def idToNoteNode(self, nid: NoteId):
+    def idToNoteNode(self, nid: NoteId, titles=None):
         try:
             note = mw.col.get_note(nid)
         except NotFoundError:
             return NoteNode(nid, [], set(), None)
-        return self.noteToNoteNode(note)
+        return self.noteToNoteNode(note, titles)
 
-    def noteToNoteNode(self, note: Note):
+    def noteToNoteNode(self, note: Note, titles=None):
+        joined_fields = " ".join(note.fields)
+        if titles is not None:
+            titles[note.id] = self.findChildLinkTitles(note.id, joined_fields)
         return NoteNode(
             note.id,
-            self.findChildIds(note.id, " ".join(note.fields)),
+            self.findChildIds(note.id, joined_fields),
             self.findParentIds(note.id),
             self.getMainField(note),
         )

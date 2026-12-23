@@ -18,6 +18,7 @@ import {
   updateNodeDegreeSizing,
 } from "./degree-sizing";
 import { createNodeLabel, positionLabel, renderGraphMath } from "./labels";
+import { prepareEdgeTitles } from "./edge-titles";
 import { prepareNodeContent } from "./node-content";
 import { DEFAULT_NODE_COLORS, type NodeColors } from "./node-graphics";
 import { GraphScene, isResolvedLink, type NodeInteractionHandlers } from "./scene";
@@ -178,6 +179,7 @@ class PixiGraphRenderer implements NewGraphBrowserApi {
     previousNodes.clear();
 
     this.nodes = newNodes;
+    prepareEdgeTitles(connections);
     this.links = connections;
     // Reindexing pays off only for dense graphs; keep the sparse refresh path unchanged.
     if (connections.length >= newNodes.length * MIN_LINKS_PER_NODE_FOR_INDEX_REUSE && newNodes.length > 0) {

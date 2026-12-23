@@ -15,12 +15,12 @@ from .configuration import config
 from .i18n import getTr
 from .lifecycle import cleanup_webview
 from .state import (
-    Connection,
     JsNoteNode,
     NoteNode,
     addon_path,
     append_local_tag_nodes,
     getWebFileLink,
+    local_graph_connections,
     local_graph_script,
     log,
 )
@@ -228,13 +228,19 @@ class EditorPanelsMixin:
         log(f"-----refresh page: {reason}, at", editor)
 
         currentId = note.id
-        currentNode = self.noteToNoteNode(note)
+        showGraphLinkTitles = config["showLinkTitlesInLocalGraph"]
+        graphTitles = {} if panelShows[1] and target != "linksPage" and showGraphLinkTitles else None
+        currentNode = self.noteToNoteNode(note, graphTitles)
         showForwardLinkTitle = config["showForwardLinkTitleInLinksPage"]
-        childLinkTitles = self.findChildLinkTitles(currentId, " ".join(note.fields)) if showForwardLinkTitle else {}
+        childLinkTitles = (
+            graphTitles.get(currentId, {})
+            if graphTitles is not None
+            else self.findChildLinkTitles(currentId, " ".join(note.fields))
+            if showForwardLinkTitle or showGraphLinkTitles
+            else {}
+        )
         editor.noteNode = currentNode
         editor.childLinkTitles = childLinkTitles
-
-        allIds = currentNode.parentIds | set(currentNode.childIds) | {currentId}
 
         parentNodes: set[NoteNode] = set()
         parentNodeIds: set[NoteId] = set()
@@ -244,13 +250,13 @@ class EditorPanelsMixin:
         duplicatedJsNodeIds: set[int] = set()
 
         for parentId in currentNode.parentIds:
-            parentNode = self.idToNoteNode(parentId)
+            parentNode = self.idToNoteNode(parentId, graphTitles)
             parentNodes.add(parentNode)
             parentNodeIds.add(parentId)
             parentJsNodes.append(parentNode.toJsNoteNode("parent"))
 
         for childId in currentNode.childIds:
-            childNode = self.idToNoteNode(childId)
+            childNode = self.idToNoteNode(childId, graphTitles)
             childNodes.append(childNode)
             jsNode = childNode.toJsNoteNode("child")
             if showForwardLinkTitle:
@@ -267,11 +273,6 @@ class EditorPanelsMixin:
             + [currentNode.toJsNoteNode("me")]
         )
 
-        allConnections: list[Connection] = []
-        for parentNode in allNodes:
-            for childId in parentNode.childIds:
-                if childId in allIds:
-                    allConnections.append(Connection(parentNode.id, childId))
         links_page = getattr(editor, "linksPage", None)
         if target != "graphPage" and panelShows[0] and links_page is not None:
             links_page.eval(
@@ -284,6 +285,7 @@ class EditorPanelsMixin:
             )
         graph_page = getattr(editor, "graphPage", None)
         if target != "linksPage" and panelShows[1] and graph_page is not None:
+            allConnections = local_graph_connections(allNodes, graphTitles or {})
             editor.localGraphTags = tuple(note.tags) if config["showTagsInLocalGraph"] else ()
             append_local_tag_nodes(currentId, editor.localGraphTags, allJsNodes, allConnections)
             graph_page.eval(local_graph_script(allJsNodes, allConnections, resetCenter, adaptScale, config))

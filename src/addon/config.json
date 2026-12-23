@@ -16,6 +16,8 @@
   "hideNoteLinkIdsInBrowser": true,
   "useHjpPreviewer": true,
   "enableImagePreview": true,
+  "enableLinkHoverPreview": false,
+  "hoverPreviewBackOnly": true,
   "enableSmoothGraphZoom": false,
   "graphZoom-zoomOutLimit": 0.01,
   "graphZoom-zoomInLimit": 100.0,

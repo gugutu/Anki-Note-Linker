@@ -14,6 +14,9 @@ class BridgeAction(str, Enum):
     OPEN_NOTE_IN_BROWSER = "open_note_in_browser"
     OPEN_NOTE_IN_EDITOR = "open_note_in_editor"
     OPEN_NOTE_IN_PREVIEWER = "open_note_in_previewer"
+    HOVER_PREVIEW = "hover_preview"
+    HOVER_LEAVE = "hover_leave"
+    HOVER_CLOSE = "hover_close"
     OPEN_ADD_NOTE_WINDOW = "open_add_note_window"
     SEARCH_TAG = "search_tag"
     CANVAS_RENDERER = "canvas_renderer"
@@ -43,6 +46,7 @@ class BridgeCommand:
             BridgeAction.OPEN_NOTE_IN_BROWSER,
             BridgeAction.OPEN_NOTE_IN_EDITOR,
             BridgeAction.OPEN_NOTE_IN_PREVIEWER,
+            BridgeAction.HOVER_PREVIEW,
         ):
             return None
         if self.payload is None or not self.payload.isdigit() or len(self.payload) != 13:
@@ -55,6 +59,7 @@ _NUMERIC_COMMANDS: Tuple[Tuple[str, BridgeAction, int], ...] = (
     ("AnkiNoteLinker-openNoteInBrowser", BridgeAction.OPEN_NOTE_IN_BROWSER, 13),
     ("AnkiNoteLinker-openNoteInNewEditor", BridgeAction.OPEN_NOTE_IN_EDITOR, 13),
     ("AnkiNoteLinker-openNoteInPreviewer", BridgeAction.OPEN_NOTE_IN_PREVIEWER, 13),
+    ("AnkiNoteLinker-hoverPreview", BridgeAction.HOVER_PREVIEW, 13),
     ("AnkiNoteLinker-openAddNoteWindow", BridgeAction.OPEN_ADD_NOTE_WINDOW, 8),
 )
 
@@ -75,6 +80,10 @@ def parse_bridge_command(message: str) -> Optional[BridgeCommand]:
 
     if message == "AnkiNoteLinker-canvasRenderer":
         return BridgeCommand(BridgeAction.CANVAS_RENDERER)
+    if message == "AnkiNoteLinker-hoverLeave":
+        return BridgeCommand(BridgeAction.HOVER_LEAVE)
+    if message == "AnkiNoteLinker-hoverClose":
+        return BridgeCommand(BridgeAction.HOVER_CLOSE)
 
     tag_prefix = "AnkiNoteLinker-tagSearch"
     if message.startswith(tag_prefix):

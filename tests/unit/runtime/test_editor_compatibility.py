@@ -31,13 +31,35 @@ def runtime(monkeypatch):
         "anki.errors": {"NotFoundError": NotFoundError},
         "aqt": {"mw": mw, "dialogs": Mock(), "gui_hooks": SimpleNamespace(editor_did_paste=Mock())},
         "aqt.browser": {"Browser": Browser},
-        "aqt.browser.previewer": {"BrowserPreviewer": object},
+        "aqt.browser.previewer": {"BrowserPreviewer": object, "Previewer": type("Previewer", (), {})},
+        "aqt.qt": {
+            "QApplication": object,
+            "QCursor": Mock(),
+            "Qt": object,
+            "QTimer": object,
+            "QHBoxLayout": Mock(),
+            "QIcon": Mock(),
+            "QLabel": Mock(),
+            "QSize": Mock(),
+            "QToolButton": Mock(),
+            "QCheckBox": Mock(),
+            "QPainterPath": Mock(),
+            "QRectF": Mock(),
+            "QRegion": Mock(),
+        },
+        "anki_note_linker.runtime.lifecycle": {"enable_immediate_profile_close": Mock()},
+        "aqt.reviewer": {"Reviewer": type("Reviewer", (), {})},
         "aqt.editor": {"Editor": Editor, "EditorWebView": object},
         "aqt.utils": {"tooltip": tooltip},
         "anki_note_linker.runtime.configuration": {"config": config},
         "anki_note_linker.runtime.editor_windows": {"MyEditCurrent": object},
         "anki_note_linker.runtime.i18n": {"getTr": lambda text: text},
-        "anki_note_linker.runtime.state": {"NoteNode": object, "PreviewState": object, "globalGraph": None},
+        "anki_note_linker.runtime.state": {
+            "NoteNode": object,
+            "PreviewState": object,
+            "globalGraph": None,
+            "getWebFileLink": str,
+        },
     }
     for symbol in ("QAction", "QApplication", "QKeySequence", "QMenu", "QShortcut", "qconnect"):
         dependencies["aqt"][symbol] = object
@@ -49,7 +71,7 @@ def runtime(monkeypatch):
     monkeypatch.setattr(package, "state", state, raising=False)
     runtime_root = Path(__file__).resolve().parents[3] / "src/addon/anki_note_linker/runtime"
     loaded = []
-    for name in ("notes", "editor_actions"):
+    for name in ("notes", "editor_actions", "hover_preview"):
         module_name = f"anki_note_linker.runtime.{name}"
         spec = importlib.util.spec_from_file_location(module_name, runtime_root / f"{name}.py")
         assert spec is not None and spec.loader is not None
@@ -62,6 +84,7 @@ def runtime(monkeypatch):
     controller.refreshPage = Mock()
     return SimpleNamespace(
         controller=controller,
+        hover=loaded[2],
         mw=mw,
         state=state,
         Editor=Editor,
@@ -119,6 +142,97 @@ def test_browser_navigation_handles_older_api_and_notes_without_cards(runtime):
     runtime.controller.openNoteInBrowser(None, 1234567890123)
     browser.search_for.assert_called_once_with("nid:1234567890123")
     browser.table.select_single_card.assert_not_called()
+
+
+@pytest.mark.parametrize("review", [True, False])
+def test_hover_preview_is_opt_in_and_uses_native_preview(runtime, review, monkeypatch):
+    hover = runtime.hover
+    context = hover.Reviewer() if review else hover.Previewer()
+    content = SimpleNamespace(head="")
+    hover.inject_hover_preview(content, context)
+    assert content.head == ""
+    hover.show_hover_preview(context, 1234567890123)
+    runtime.mw.col.get_note.assert_not_called()
+    runtime.config["enableLinkHoverPreview"] = True
+    hover.inject_hover_preview(content, runtime.Editor())
+    hover.inject_hover_preview(content, hover.HoverPreview.__new__(hover.HoverPreview))
+    assert content.head == ""
+    hover.inject_hover_preview(content, context)
+    assert "dist/hover-preview.js" in content.head
+    col = runtime.mw.col
+    col.get_note.return_value.card_ids.return_value = [8, 9]
+    col.get_card = Mock()
+    monkeypatch.setattr(hover.HoverPreview, "__init__", lambda self, owner, card, ids: setattr(self, "source", owner))
+    monkeypatch.setattr(hover.HoverPreview, "open", Mock())
+    hover.show_hover_preview(context, 1234567890123)
+    col.get_card.assert_called_once_with(8)
+    assert not col.get_card.return_value.autoplay()
+    preview = hover._preview
+    preview._open = True
+    preview.open.assert_called_once()
+    preview.leave_timer = Mock()
+    preview.close = Mock()
+    preview.frameGeometry = Mock()
+    hover.close_hover_preview(context, delayed=True)
+    preview.leave_timer.start.assert_called_once()
+    preview.frameGeometry.return_value.contains.return_value = True
+    preview.close_if_outside()
+    preview.close.assert_not_called()
+    preview.frameGeometry.return_value.contains.return_value = False
+    preview.close_if_outside()
+    preview.close.assert_called_once()
+    preview.cancel_timer = Mock()
+    preview._on_close = Mock(side_effect=preview._clear_reference)
+    preview._on_finished(0)
+    assert hover._preview is None
+    preview.leave_timer.stop.assert_called_once()
+
+
+def test_hover_toolbar_tracks_card_and_side(runtime):
+    preview = runtime.hover.HoverPreview.__new__(runtime.hover.HoverPreview)
+    preview.source = runtime.Editor()
+    preview.index = 0
+    preview.card_ids = [11, 22]
+    runtime.mw.addonManager = Mock()
+    preview._restore_side()
+    assert preview._state == "answer"
+    preview.previous_button, preview.next_button, preview.counter = Mock(), Mock(), Mock()
+    preview.render_card = Mock()
+    preview.close = Mock()
+    runtime.mw.col.get_card = Mock(return_value=SimpleNamespace(id=22, nid=123))
+    preview._update_toolbar()
+    preview.previous_button.setEnabled.assert_called_with(False)
+    preview._set_back_only(False)
+    runtime.mw.addonManager.writeConfig.assert_called_once_with(runtime.hover.__name__, runtime.config)
+    assert runtime.config["hoverPreviewBackOnly"] is False
+    reopened = runtime.hover.HoverPreview.__new__(runtime.hover.HoverPreview)
+    reopened._restore_side()
+    assert reopened._state == "question"
+    assert preview._state == "question" and not preview._show_both_sides
+    preview._move(1)
+    preview._move(1)
+    runtime.mw.col.get_card.assert_called_once_with(22)
+    assert preview._state == "question" and not preview.card().autoplay()
+    preview.next_button.setEnabled.assert_called_with(False)
+    preview.counter.setText.assert_called_with("2 / 2")
+    preview._set_back_only(True)
+    assert runtime.config["hoverPreviewBackOnly"] is True
+    assert preview._state == "answer" and preview._show_both_sides
+    assert preview.render_card.call_count == 3
+    action = Mock()
+    preview._launch(action)
+    action.assert_called_once_with(preview.source, 123, card_id=22)
+    preview.close.assert_called_once()
+
+
+def test_browser_navigation_targets_requested_card(runtime):
+    browser = sys.modules["aqt"].dialogs.open.return_value
+    browser.editor = SimpleNamespace()
+    browser.form.tableView.model.return_value.get_card_row.return_value = None
+    runtime.mw.col.get_note.return_value.card_ids.return_value = [11, 22]
+    runtime.controller.openNoteInBrowser(None, 1234567890123, card_id=22)
+    browser.search_for.assert_called_once_with("nid:1234567890123")
+    browser.table.select_single_card.assert_called_once_with(22)
 
 
 def test_browser_table_actions_require_single_selection(runtime):

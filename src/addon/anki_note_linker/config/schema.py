@@ -62,6 +62,8 @@ def default_config(is_mac: bool) -> Dict[str, Any]:
         "hideNoteLinkIdsInBrowser": True,
         "useHjpPreviewer": True,
         "enableImagePreview": True,
+        "enableLinkHoverPreview": False,
+        "hoverPreviewBackOnly": True,
         "enableSmoothGraphZoom": False,
         "noteFieldsDisplayedInTheNoteSummary": [],
         "globalGraph-defaultSearchText": "deck:current",

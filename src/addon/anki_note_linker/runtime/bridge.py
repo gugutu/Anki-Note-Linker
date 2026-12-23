@@ -13,6 +13,7 @@ from aqt.utils import tooltip
 from ..core.bridge import BridgeAction, EditorAction, parse_bridge_command
 from ..core.links import find_new_link_title
 from .editor_windows import MyAddCards
+from .hover_preview import close_hover_preview, show_hover_preview
 from .i18n import getTr
 
 try:
@@ -56,8 +57,15 @@ class BridgeMixin:
                     self.openNoteInNewEditor(editor)
             return True, None
 
+        if command.action in (BridgeAction.HOVER_CLOSE, BridgeAction.HOVER_LEAVE):
+            close_hover_preview(context, delayed=command.action is BridgeAction.HOVER_LEAVE)
+            return True, None
+
         if command.note_id is not None:
             nid = command.note_id
+            if command.action is BridgeAction.HOVER_PREVIEW:
+                show_hover_preview(context, nid)
+                return True, None
             if not validateNid(nid):
                 return True, None
             if command.action is BridgeAction.SET_NOTE_TO_EDITOR:

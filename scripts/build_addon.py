@@ -31,6 +31,9 @@ REQUIRED_ADDON_FILES = (
 REQUIRED_FRONTEND_FILES = (
     "web/dist/config.js",
     "web/dist/editor.js",
+    "web/dist/hover-preview.js",
+    "web/dist/vendor/toolbar/LICENSE",
+    "web/dist/vendor/toolbar/eye-light.svg",
     "web/dist/links.js",
     "web/dist/new-graph.js",
     "web/dist/vendor/d3.js",

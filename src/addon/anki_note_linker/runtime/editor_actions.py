@@ -96,7 +96,7 @@ class EditorActionsMixin:
             nid = match.group(2)
             browse = f"event.preventDefault();pycmd('AnkiNoteLinker-openNoteInBrowser{nid}')"
             return (
-                f'<a class="noteLink" href="javascript:pycmd(\'AnkiNoteLinker-openNoteInPreviewer{nid}\')" '
+                f'<a class="noteLink" data-anl-nid="{nid}" href="javascript:pycmd(\'AnkiNoteLinker-openNoteInPreviewer{nid}\')" '
                 f'onclick="if(event.{modifier}){{{browse}}}" '
                 f'onmousedown="if(event.button===1){{{browse}}}" '
                 'onauxclick="if(event.button===1)event.preventDefault()" '
@@ -150,12 +150,17 @@ class EditorActionsMixin:
             ed = MyEditCurrent(NoteId(nid))
             ed.activateWindow()
 
-    def openNoteInPreviewer(self, context, nid=None):
+    def openNoteInPreviewer(self, context, nid=None, *, card_id=None):
         if nid is None:
             nid = self._getNoteIDFromContext(context)
         if nid is not None:
             cards = aqt.mw.col.get_note(NoteId(nid)).cards()
+            if not cards:
+                return
             previewState = PreviewState(cards)
+            if card_id is not None:
+                previewState.index = next((i for i, card in enumerate(cards) if card.id == card_id), 0)
+                previewState.card = cards[previewState.index]
             # Attempt to support the review button for the hjp-linkmaster addon
             try:
                 if not config["useHjpPreviewer"]:
@@ -171,7 +176,7 @@ class EditorActionsMixin:
             previewState.setPreviewer(previewer)
             previewer.open()
 
-    def openNoteInBrowser(self, context, nid=None):
+    def openNoteInBrowser(self, context, nid=None, *, card_id=None):
         if nid is None:
             nid = self._getNoteIDFromContext(context)
         if nid is None:
@@ -188,14 +193,16 @@ class EditorActionsMixin:
                 tooltip(getTr("The corresponding note does not exist"))
                 return
             card_ids = note.card_ids() if hasattr(note, "card_ids") else [card.id for card in note.cards()]
+            if card_id is not None and card_id in card_ids:
+                card_ids = [card_id]
             table = browser.table
             # Anki maps card IDs to the correct row in both cards and notes mode.
             view = getattr(getattr(browser, "form", None), "tableView", None)
             row_for_card = getattr(view.model(), "get_card_row", None) if view is not None else None
-            for card_id in card_ids:
-                if row_for_card is not None and row_for_card(card_id) is None:
+            for candidate in card_ids:
+                if row_for_card is not None and row_for_card(candidate) is None:
                     continue
-                table.select_single_card(card_id)
+                table.select_single_card(candidate)
                 if table.has_current():
                     return
             browser.search_for(f"nid:{nid}")

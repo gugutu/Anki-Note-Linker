@@ -10,6 +10,7 @@ from anki_note_linker.core.bridge import BridgeAction, EditorAction, parse_bridg
     [
         ("AnkiNoteLinker-setNoteToEditor1234567890123", BridgeAction.SET_NOTE_TO_EDITOR, "1234567890123"),
         ("AnkiNoteLinker-openNoteInBrowser1234567890123", BridgeAction.OPEN_NOTE_IN_BROWSER, "1234567890123"),
+        ("AnkiNoteLinker-hoverPreview1234567890123", BridgeAction.HOVER_PREVIEW, "1234567890123"),
         ("AnkiNoteLinker-openNoteInNewEditor1234567890123", BridgeAction.OPEN_NOTE_IN_EDITOR, "1234567890123"),
         ("AnkiNoteLinker-openNoteInPreviewer1234567890123", BridgeAction.OPEN_NOTE_IN_PREVIEWER, "1234567890123"),
         ("AnkiNoteLinker-openAddNoteWindow12345678", BridgeAction.OPEN_ADD_NOTE_WINDOW, "12345678"),
@@ -30,6 +31,7 @@ def test_parses_supported_commands(message: str, action: BridgeAction, payload: 
     [
         "",
         "AnkiNoteLinker-openNoteInBrowser123",
+        "AnkiNoteLinker-hoverPreview123",
         "AnkiNoteLinker-openAddNoteWindowabcdefgh",
         "AnkiNoteLinker-tagSearch",
         "AnkiNoteLinker-unknown1234567890123",

@@ -12,6 +12,7 @@ from .configuration import ConfigView
 from .editor_actions import EditorActionsMixin
 from .editor_panels import EditorPanelsMixin
 from .global_graph import GlobalGraph
+from .hover_preview import close_hover_preview, inject_hover_preview
 from .i18n import getTr
 from .notes import NoteServiceMixin
 from .reviewer import ReviewerMixin
@@ -44,6 +45,7 @@ class AnkiNoteLinker(
         if operation_did_execute is not None:
             operation_did_execute.append(self.onOperationDidExecute)
         gui_hooks.webview_will_set_content.append(self.appendJsToEditor)
+        gui_hooks.webview_will_set_content.append(inject_hover_preview)
         gui_hooks.browser_will_show_context_menu.append(self.injectRightClickMenu)
         browser_did_fetch_row = getattr(gui_hooks, "browser_did_fetch_row", None)
         if browser_did_fetch_row is not None:
@@ -56,6 +58,7 @@ class AnkiNoteLinker(
         gui_hooks.reviewer_did_show_question.append(lambda card: self.refreshReviewerPanel(card, True))
         profile_will_close = getattr(gui_hooks, "profile_will_close", None)
         if profile_will_close is not None:
+            profile_will_close.append(close_hover_preview)
             profile_will_close.append(self.onProfileWillClose)
 
     def _add_menu(self) -> None:

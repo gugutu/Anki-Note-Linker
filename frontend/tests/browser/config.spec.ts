@@ -53,6 +53,8 @@ test("config toggles zoom controls symmetrically and submits validated values", 
   await expect(page.locator("#graphZoom-smoothZoomSpeed")).toBeEnabled();
   await expect(page.locator("#showTagsInLocalGraph")).not.toBeChecked();
   await page.locator("#showTagsInLocalGraph").check();
+  await expect(page.locator("#hideNoteLinkIdsInBrowser")).toBeChecked();
+  await page.locator("#hideNoteLinkIdsInBrowser").uncheck();
 
   await page.locator("#button-ok").click();
   const command = await page.evaluate(() => window.commands?.at(-1));
@@ -60,6 +62,7 @@ test("config toggles zoom controls symmetrically and submits validated values", 
   expect(JSON.parse(command?.slice("AnkiNoteLinker-config-ok".length) ?? "{}")).toMatchObject({
     enableSmoothGraphZoom: true,
     showTagsInLocalGraph: true,
+    hideNoteLinkIdsInBrowser: false,
     "globalGraph-defaultShowSuspended": false,
     noteFieldsDisplayedInTheNoteSummary: ["Front"],
   });
@@ -70,6 +73,7 @@ test("config translates advanced graph settings and dynamic controls into Chines
 
   await expect(page.locator("#advancedGraphZoomSummary")).toHaveText("高级关系图缩放设置（共用）");
   await expect(page.locator("label.showTagsInLocalGraph")).toHaveText("在局部关系图中显示当前笔记的标签节点:");
+  await expect(page.locator("label.hideNoteLinkIdsInBrowser")).toHaveText("隐藏浏览器列表中的笔记链接 ID:");
   await expect(page.locator("label.graphZoom-zoomInLimit")).toHaveText("放大限制:");
   await expect(page.locator("label.graphZoom-normalZoomSpeed")).toHaveText("普通缩放速度:");
   await expect(page.locator("#noteFieldsDisplayedInTheNoteSummary button")).toHaveAttribute("title", "移除字段");

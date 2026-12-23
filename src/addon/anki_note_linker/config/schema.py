@@ -58,6 +58,7 @@ def default_config(is_mac: bool) -> Dict[str, Any]:
         "linkMaxLines": 5,
         "collapseClozeInLinksPage": True,
         "showForwardLinkTitleInLinksPage": False,
+        "hideNoteLinkIdsInBrowser": True,
         "useHjpPreviewer": True,
         "enableImagePreview": True,
         "enableSmoothGraphZoom": False,

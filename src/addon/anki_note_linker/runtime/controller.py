@@ -7,6 +7,7 @@ from aqt.editor import Editor
 
 from . import state
 from .bridge import BridgeMixin
+from .browser_rows import on_browser_did_fetch_row
 from .configuration import ConfigView
 from .editor_actions import EditorActionsMixin
 from .editor_panels import EditorPanelsMixin
@@ -44,6 +45,9 @@ class AnkiNoteLinker(
             operation_did_execute.append(self.onOperationDidExecute)
         gui_hooks.webview_will_set_content.append(self.appendJsToEditor)
         gui_hooks.browser_will_show_context_menu.append(self.injectRightClickMenu)
+        browser_did_fetch_row = getattr(gui_hooks, "browser_did_fetch_row", None)
+        if browser_did_fetch_row is not None:
+            browser_did_fetch_row.append(on_browser_did_fetch_row)
         gui_hooks.editor_will_show_context_menu.append(self.injectRightClickMenu)
         gui_hooks.reviewer_will_show_context_menu.append(self.injectContextMenuToReviewer)
         gui_hooks.state_did_change.append(self.onStateChange)

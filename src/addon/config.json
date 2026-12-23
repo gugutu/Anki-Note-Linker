@@ -12,6 +12,7 @@
   "linkMaxLines": 5,
   "collapseClozeInLinksPage": true,
   "showForwardLinkTitleInLinksPage": false,
+  "hideNoteLinkIdsInBrowser": true,
   "useHjpPreviewer": true,
   "enableImagePreview": true,
   "enableSmoothGraphZoom": false,

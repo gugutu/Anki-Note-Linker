@@ -11,6 +11,13 @@ def test_fills_missing_defaults_without_overwriting_existing_values() -> None:
     assert migrated["custom-key"] == "kept"
     assert migrated["shortcuts-copyNoteID"] == "Ctrl+Alt+C"
     assert migrated["showTagsInLocalGraph"] is False
+    assert migrated["hideNoteLinkIdsInBrowser"] is True
+
+
+def test_preserves_disabled_browser_link_cleanup() -> None:
+    assert (
+        migrate_config({"hideNoteLinkIdsInBrowser": False}, default_config(False))["hideNoteLinkIdsInBrowser"] is False
+    )
 
 
 def test_preserves_enabled_local_graph_tags() -> None:

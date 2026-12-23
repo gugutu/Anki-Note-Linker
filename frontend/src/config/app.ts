@@ -91,6 +91,7 @@ const checkboxKeys = [
   "showTagsInLocalGraph",
   "collapseClozeInLinksPage",
   "showForwardLinkTitleInLinksPage",
+  "hideNoteLinkIdsInBrowser",
   "useHjpPreviewer",
   "enableImagePreview",
   "enableSmoothGraphZoom",
@@ -233,7 +234,7 @@ function loadNoteFields(config: AddonConfig | null, useConfig = true): void {
 
 function readConfig(config: AddonConfig): void {
   for (const key of checkboxKeys) {
-    const fallback = key === "enableImagePreview";
+    const fallback = key === "enableImagePreview" || key === "hideNoteLinkIdsInBrowser";
     input(key).checked = booleanValue(config, key, fallback);
   }
   for (const setting of graphZoomNumberSettings) {
@@ -305,6 +306,7 @@ function initializeTranslations(): void {
     collapseClozeInLinksPage: "Collapse cloze in links panel",
     enableImagePreview: "Enable Image Previews",
     enableSmoothGraphZoom: "Enable Smooth Graph Zoom",
+    hideNoteLinkIdsInBrowser: "Hide note link IDs in browser table",
     "globalGraph-backgroundColor": "Graph background color",
     "globalGraph-defaultHighlightFilter": "Default filter text for highlighted nodes",
     "globalGraph-defaultSearchText": "Default search text",
